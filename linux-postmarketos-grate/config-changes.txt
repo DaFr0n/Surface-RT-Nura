@@ -1,0 +1,27 @@
+# Changes to config-postmarketos-grate.armv7
+# Apply with: pmbootstrap kconfig edit linux-postmarketos-grate
+# (or edit the file and run `pmbootstrap kconfig check`)
+
+# --- Bluetooth (Marvell 88W8797 over SDIO) ---------------------------------
+# The Surface RT device tree already has the SDIO Bluetooth function
+# (bluetooth@2, compatible "marvell,sd8897-bt" on sdmmc3), but the driver
+# is not built: the shipped config has "# CONFIG_BT_MRVL is not set".
+# btmrvl_sdio drives the 8797 and loads mrvl/sd8797_uapsta.bin, the same
+# combined firmware mwifiex already uses for Wi-Fi, so no new firmware
+# should be needed.
+CONFIG_BT_MRVL=m
+CONFIG_BT_MRVL_SDIO=m
+
+# --- kCFI traps in the Tegra sleep/hotplug asm (interim only) ---------------
+# The package builds with clang and CONFIG_CFI=y. Without the
+# "ARM: tegra: add CFI type hashes to indirectly called sleep functions"
+# patch, CPU hotplug, cpuidle CC6 and suspend trap. Until that patch is
+# carried, make CFI report instead of trap. Drop this once the patch is in.
+CONFIG_CFI_PERMISSIVE=y
+
+# --- Wi-Fi power save ------------------------------------------------------
+# Optional. CONFIG_CFG80211_DEFAULT_PS=y turns power save on by default,
+# which triggers the mwifiex resume desync described on the wiki. The
+# NetworkManager drop-in in ../device-nvidia-tegra-armv7/ is the narrower
+# fix; this kernel-wide switch is the fallback if that is not wanted.
+# CONFIG_CFG80211_DEFAULT_PS is not set
