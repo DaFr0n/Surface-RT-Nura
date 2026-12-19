@@ -1,5 +1,5 @@
 pkgname=surface-rt-tweaks
-pkgver=3
+pkgver=4
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
@@ -14,6 +14,7 @@ source="
 	surface-rt-session-setup
 	surface-rt-session-setup.desktop
 	surface-rt-mic
+	surface-rt-diag
 	90-surface-rt-mic.rules
 	"
 
@@ -30,6 +31,8 @@ package() {
 		"$pkgdir"/usr/libexec/surface-rt-session-setup
 	install -Dm755 "$srcdir"/surface-rt-mic \
 		"$pkgdir"/usr/bin/surface-rt-mic
+	install -Dm755 "$srcdir"/surface-rt-diag \
+		"$pkgdir"/usr/bin/surface-rt-diag
 	install -Dm644 "$srcdir"/90-surface-rt-mic.rules \
 		"$pkgdir"/usr/lib/udev/rules.d/90-surface-rt-mic.rules
 }
