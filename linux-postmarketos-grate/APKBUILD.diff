@@ -1,0 +1,22 @@
+--- a/device/testing/linux-postmarketos-grate/APKBUILD
++++ b/device/testing/linux-postmarketos-grate/APKBUILD
+@@
+ pkgname=linux-postmarketos-grate
+ pkgver=7.3.1
+-pkgrel=1
++pkgrel=2
+ _commit="eab1ff1e1eefc77e0adb3384f45dc3aadd9f5714"
+@@
+ source="$pkgname-$_tag.tar.gz::https://codeberg.org/libre-tegra/linux/archive/$_commit.tar.gz
+ 	config-${pkgname#linux-}.$arch
++	0001-regulator-tps65910-keep-external-control-of-always-on-rails.patch
++	0002-ARM-tegra-add-CFI-type-hashes-to-indirectly-called-sleep-functions.patch
++	0003-soc-tegra-pmc-count-the-Tegra30-LP1-CPU-power-good-time-in-CLK_M-cycles.patch
++	0004-ARM-dts-tegra30-surface-rt-use-LP1-for-system-suspend.patch
++	0005-ARM-tegra-surface-rt-keep-the-cover-supply-LDO3-always-on.patch
++	0006-ARM-tegra-surface-rt-keep-vddio_1v8_sen-always-on.patch
++	0007-ARM-tegra-surface-rt-drive-the-panel-from-pll_d.patch
+ 	"
+@@
+-sha512sums="..."
++# regenerate with: pmbootstrap checksum linux-postmarketos-grate
