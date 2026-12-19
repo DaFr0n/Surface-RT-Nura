@@ -119,6 +119,12 @@ its own. Everything downloaded during a build comes from the places below;
 each keeps its own licence (Linux kernel patches: GPL-2.0, Mesa: MIT and
 others, Nura/pmaports: see that project).
 
+**Licence of this repo:** the scripts, workflows, package files and docs
+are MIT ([LICENSE](LICENSE)). Patches keep the licence of the project they
+change: `patches/local/*` modify the Linux kernel and are GPL-2.0, and
+`packages/mesa-grate/*.patch` modify Mesa and are MIT. Nothing third-party
+is relicensed.
+
 **Base system**
 - [Nura](https://nura.eco) (formerly postmarketOS):
   [pmaports](https://gitlab.nura.eco/nura/pmaports) (device package
