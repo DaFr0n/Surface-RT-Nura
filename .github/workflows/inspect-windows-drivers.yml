@@ -11,6 +11,8 @@ jobs:
   inspect:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download and unpack
         run: |
           curl -fsSL --retry 3 -o drv.zip \
@@ -47,4 +49,11 @@ jobs:
                 grep -aiE 'ov[0-9]{4}|mt9[a-z][0-9]+|ar0[0-9]+|imx[0-9]+|s5k|hm[0-9]{4}|aptina|omnivision|sensor|mic|dmic|bias|wm8|rt56|alc|in[1-4][lr]?\b|jack|headset|hp|spk|route|i2c|csi|focus|front|rear' |
                 grep -avE 'microsoft\.com|Microsoft (Time|Root|Windows)' | sort -u | head -150
             done
+          done
+
+      - name: Search the audio driver for a WM8962 register table
+        run: |
+          for f in $(find drv -iname 'nvawave.sys'); do
+            echo "################ $f"
+            python3 scripts/research/find-wm8962-table.py "$f" | head -300
           done
