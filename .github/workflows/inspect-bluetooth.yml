@@ -1,9 +1,10 @@
 name: Inspect Windows RT Bluetooth driver
 
 # Research helper: the ACPI tables put Bluetooth on UART-C (\_SB.UAR3,
-# HID NVDAF000, 115200 baud, GPIO PD1 + wake IRQ PU6), not on SDIO.
-# This prints how the Windows driver brings it up (INF, firmware files,
-# strings). Results go to the job log only; nothing is stored.
+# HID NVDAF000, 115200 baud, GPIO PD1 + wake IRQ PU6), not on SDIO. The
+# Windows package has a Marvell BT-over-UART driver (mbtu97w8arm) next to
+# the WLAN one (mwls97w8arm). This prints how they bring Bluetooth up.
+# Results go to the job log only; nothing is stored.
 
 on:
   workflow_dispatch:
@@ -17,42 +18,48 @@ jobs:
           curl -fsSL --retry 3 -o drv.zip \
             https://archive.org/download/windows-rt-drivers/Extracted/Microsoft_Surface_RT_Drivers.zip
           mkdir drv && cd drv && unzip -q ../drv.zip
-          find . -iname '*.inf' | while read -r f; do
-            if grep -qP '\x00' "$f"; then iconv -f UTF-16 -t UTF-8 "$f" | tr -d '\r' > "$f.txt"
-            else tr -d '\r' < "$f" > "$f.txt"; fi
+
+      - name: Files in the Marvell driver folders
+        working-directory: drv/Install
+        run: |
+          for d in mbtu97w8arm.inf_* mwls97w8arm.inf_* uart16550tegra.inf_*; do
+            echo "################ $d"; ls -la "$d"
+            for f in "$d"/*; do echo "$(sha256sum "$f" | cut -c1-16)  $(file -b "$f" | cut -c1-80)  $f"; done
           done
 
-      - name: Which driver packages mention Bluetooth / NVDAF000 / UART
-        working-directory: drv
+      - name: INF files (decoded)
+        working-directory: drv/Install
         run: |
-          grep -ailE 'NVDAF000|bluetooth|BTH|mrvl|marvell|uart' $(find . -name '*.inf.txt') | tee ../bt-infs.txt
-          echo; echo "##### all driver folders"; find . -maxdepth 3 -type d | sort
-
-      - name: Bluetooth INF contents
-        working-directory: drv
-        run: |
-          for f in $(cat ../bt-infs.txt); do
-            if grep -aiqE 'NVDAF000|bluetooth|BTH' "$f"; then
-              echo "################ $f"
-              grep -avE '^\s*;|^\s*$' "$f" | head -300
-              echo "---- files next to it"
-              ls -la "$(dirname "$f")"
-            fi
+          for f in mbtu97w8arm.inf_*/*.inf mwls97w8arm.inf_*/*.inf uart16550tegra.inf_*/*.inf; do
+            echo "################ $f"
+            python3 - "$f" <<'PY'
+          import sys
+          b = open(sys.argv[1], 'rb').read()
+          for enc in ('utf-16',) if b[:2] in (b'\xff\xfe', b'\xfe\xff') else ('utf-8', 'latin-1'):
+              try: t = b.decode(enc); break
+              except Exception: pass
+          for l in t.replace('\r', '').split('\n'):
+              s = l.strip()
+              if s and not s.startswith(';'): print(l)
+          PY
           done
 
-      - name: Strings in the Bluetooth driver binaries and firmware
-        working-directory: drv
+      - name: Strings in the Bluetooth UART driver
+        working-directory: drv/Install
         run: |
-          for f in $(cat ../bt-infs.txt); do
-            grep -aiqE 'NVDAF000|bluetooth|BTH' "$f" || continue
-            for b in $(find "$(dirname "$f")" -type f \( -iname '*.sys' -o -iname '*.dll' -o -iname '*.bin' -o -iname '*.dat' -o -iname '*.fw' \)); do
-              echo "################ $b ($(stat -c %s "$b") bytes) sha256 $(sha256sum "$b" | cut -c1-16)"
-              { strings -a -n 5 "$b"; strings -a -n 5 -e l "$b"; } |
-                grep -aiE 'baud|bps|[0-9]{6,7}|firmware|\.bin|helper|download|marvell|mrvl|8797|88w|hci|reset|gpio|power|wake|uart|flow|rts|cts|h4|h5|bcsp|3wire|vendor|patch' |
-                grep -avE 'microsoft\.com|Microsoft (Time|Root|Windows)' | sort -u | head -200
-            done
+          for b in mbtu97w8arm.inf_*/*.sys mbtu97w8arm.inf_*/*.dll; do
+            [ -e "$b" ] || continue
+            echo "################ $b ($(stat -c %s "$b") bytes)"
+            { strings -a -n 4 "$b"; strings -a -n 4 -e l "$b"; } |
+              grep -aviE 'microsoft\.com|Microsoft (Time|Root|Windows)|^[^a-z]*$' | sort -u | head -600
           done
 
-      - name: Firmware files anywhere in the package
-        working-directory: drv
-        run: find . -type f \( -iname '*.bin' -o -iname '*.fw' -o -iname '*.hcd' -o -iname '*mrvl*' -o -iname '*8797*' \) -exec ls -la {} \;
+      - name: Does the WLAN driver carry BT firmware or UART settings?
+        working-directory: drv/Install
+        run: |
+          for b in mwls97w8arm.inf_*/*; do
+            echo "################ $b ($(stat -c %s "$b") bytes)"
+            { strings -a -n 5 "$b"; strings -a -n 5 -e l "$b"; } |
+              grep -aiE 'bt|blue|uart|hci|baud|coex|fw|firm|\.bin|8797|combo|uapsta|helper' |
+              grep -aviE 'microsoft\.com|Microsoft (Time|Root|Windows)' | sort -u | head -150
+          done
