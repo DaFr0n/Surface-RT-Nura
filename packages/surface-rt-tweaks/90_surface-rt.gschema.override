@@ -1,0 +1,14 @@
+# Surface RT defaults (surface-rt-tweaks)
+
+# Onboard: pop up when a text field gets focus, hide again when the
+# Type/Touch Cover is used for typing.
+[org.onboard]
+start-minimized=true
+
+[org.onboard.auto-show]
+enabled=true
+hide-on-key-press=true
+
+# Onboard's auto-show follows the focus through AT-SPI
+[org.gnome.desktop.interface]
+toolkit-accessibility=true

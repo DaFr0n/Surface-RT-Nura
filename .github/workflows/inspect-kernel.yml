@@ -1,0 +1,44 @@
+name: Inspect kernel source
+
+# Research helper: prints the parts of the packaged libre-tegra kernel that
+# matter for Surface RT microphone and camera support.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch the packaged kernel source
+        run: |
+          curl -fsSL --retry 3 -o linux.tar.gz \
+            https://codeberg.org/libre-tegra/linux/archive/eab1ff1e1eefc77e0adb3384f45dc3aadd9f5714.tar.gz
+          tar xzf linux.tar.gz --wildcards 'linux/sound/soc/tegra/*' 'linux/sound/soc/codecs/wm8962*' \
+            'linux/drivers/staging/media/tegra-video/*' 'linux/drivers/media/i2c/*' \
+            'linux/arch/arm/boot/dts/nvidia/tegra30*.dts*' 'linux/Documentation/devicetree/bindings/sound/*tegra*'
+
+      - name: WM8962 machine driver
+        working-directory: linux
+        run: |
+          grep -rln 'wm8962' sound/soc/tegra/ Documentation/devicetree/bindings/sound/ || true
+          for f in $(grep -rl 'wm8962' sound/soc/tegra/); do echo "################ $f"; cat "$f"; done
+
+      - name: Other Tegra30 WM8962 boards
+        working-directory: linux
+        run: |
+          for f in $(grep -l 'wm8962' arch/arm/boot/dts/nvidia/*.dts*); do
+            echo "################ $f"
+            awk '/sound \{/,/^\t\};/' "$f"
+            grep -n -A20 'wm8962@\|audio-codec@1a' "$f"
+          done
+
+      - name: Tegra video (VI/CSI) support
+        working-directory: linux
+        run: |
+          ls drivers/staging/media/tegra-video/
+          grep -n 'compatible' drivers/staging/media/tegra-video/*.c
+          grep -n -i 'tegra30\|tegra20_vip\|csi' drivers/staging/media/tegra-video/Makefile drivers/staging/media/tegra-video/Kconfig
+
+      - name: Camera sensor drivers present
+        run: ls linux/drivers/media/i2c/ | grep -iE '^ov|^mt9|^imx|^ar0' | tr '\n' ' '
