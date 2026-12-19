@@ -1,0 +1,50 @@
+From: Surface-RT-Nura <noreply@github.com>
+Subject: [PATCH] wifi: mwifiex: fall back to legacy scan when the firmware
+ lacks SCAN_EXT
+
+The SD8797 entry sets can_ext_scan, so every scan uses
+HostCmd_CMD_802_11_SCAN_EXT. Older SD8797 firmware does not implement it
+and answers every request with result 0x2, so no network is ever found.
+This is the case with the 14.62.17.p215 "BT_UART" firmware that the
+Microsoft Surface RT needs for Bluetooth on its UART.
+
+When the firmware reports the command as not supported, switch the
+adapter to the classic scan command for the rest of its lifetime. The
+failed scan is cancelled as before; the next one uses the legacy path.
+
+---
+--- a/drivers/net/wireless/marvell/mwifiex/fw.h
++++ b/drivers/net/wireless/marvell/mwifiex/fw.h
+@@ -463,6 +463,7 @@
+ #define HostCmd_ACT_BITWISE_SET               0x0002
+ #define HostCmd_ACT_BITWISE_CLR               0x0003
+ #define HostCmd_RESULT_OK                     0x0000
++#define HostCmd_RESULT_NOT_SUPPORTED          0x0002
+ #define HostCmd_ACT_MAC_RX_ON                 BIT(0)
+ #define HostCmd_ACT_MAC_TX_ON                 BIT(1)
+ #define HostCmd_ACT_MAC_WEP_ENABLE            BIT(3)
+--- a/drivers/net/wireless/marvell/mwifiex/sta_cmdresp.c
++++ b/drivers/net/wireless/marvell/mwifiex/sta_cmdresp.c
+@@ -55,8 +55,21 @@
+ 			adapter->ps_mode = MWIFIEX_802_11_POWER_MODE_CAM;
+ 
+ 		break;
+-	case HostCmd_CMD_802_11_SCAN:
+ 	case HostCmd_CMD_802_11_SCAN_EXT:
++		/*
++		 * Older firmware, such as the 14.62 "BT_UART" build for the
++		 * SD8797 used on the Microsoft Surface RT, does not know the
++		 * extended scan command. Use the classic scan command from now
++		 * on, so that the next scan request can succeed.
++		 */
++		if (le16_to_cpu(resp->result) == HostCmd_RESULT_NOT_SUPPORTED &&
++		    adapter->ext_scan) {
++			mwifiex_dbg(adapter, MSG,
++				    "firmware has no extended scan, using legacy scan\n");
++			adapter->ext_scan = false;
++		}
++		fallthrough;
++	case HostCmd_CMD_802_11_SCAN:
+ 		mwifiex_cancel_scan(adapter);
+ 		break;
+ 
