@@ -1,0 +1,11 @@
+# Kernel config changes for linux-postmarketos-grate, applied by
+# scripts/apply.sh. One CONFIG_X=value per line; an existing setting for
+# the same symbol (including "# CONFIG_X is not set") is replaced.
+
+# Bluetooth: the Surface RT device tree already describes the SDIO
+# Bluetooth function of the Marvell 88W8797 (bluetooth@2,
+# "marvell,sd8897-bt" on sdmmc3), but the driver was not built.
+# btmrvl_sdio loads mrvl/sd8797_uapsta.bin, which linux-firmware-mrvl
+# (already a dependency of device-microsoft-surface-rt) provides.
+CONFIG_BT_MRVL=m
+CONFIG_BT_MRVL_SDIO=m

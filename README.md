@@ -1,56 +1,63 @@
-# Surface RT fixes for Nura pmaports (draft)
+# Nura for the Microsoft Surface RT, with fixes
 
-The shipped kernel (`linux-postmarketos-grate` 7.3.1-r1) builds libre-tegra
-`stable` at eab1ff1 (3 Nov 2026) and carries no patches. Nothing below
-has been built or booted yet: every item needs a test on the device.
+GitHub Actions builds a flashable Nura image for the Surface RT
+(`microsoft-surface-rt`) with fixes that aren't in the official images yet.
+The official v26.12 images build libre-tegra `stable` at eab1ff1 with no
+extra patches.
 
-## Still to add (from your machine)
+## What's in the image
 
-- `patches/`: `git format-patch` output of the PR #10 and #12 branches,
-  plus `b4 am` of PMC v2 (replaces the v1 commit from PR #10)
-- `linux-postmarketos-grate/` and `device-nvidia-tegra-armv7/`: the
-  current package dirs copied from pmaports (APKBUILD, config, files),
-  so changes here can be diffed and sent back as a merge request
-
-## Ready to apply
-
-| Item | File | What it fixes |
+| Change | Fixes | Upstream status |
 |---|---|---|
-| Bluetooth driver | `linux-postmarketos-grate/config-changes.txt` | `CONFIG_BT_MRVL(_SDIO)=m`. The DT already describes SDIO Bluetooth but the driver is off |
-| CFI interim | same file | `CONFIG_CFI_PERMISSIVE=y` until patch 0002 is carried |
-| Wi-Fi power save | `device-nvidia-tegra-armv7/90-mwifiex-no-powersave.conf` | Replaces the per-boot `nmcli`/`iw` workaround. Note: the device package is shared by all Tegra armv7 devices |
+| tps65910 shutdown patch | `poweroff`/`reboot` hang on a black screen | applied for 7.5 |
+| kCFI type hashes for Tegra sleep code | CPU hotplug, cpuidle CC6 and suspend crash (kernel is clang + `CONFIG_CFI=y`) | libre-tegra PR #10 |
+| PMC LP1 power-good timer, v2 | LP1 suspend never wakes | on linux-tegra, 18 Dec |
+| DT `nvidia,suspend-mode = <1>` | LP1 suspend (~33 mA) instead of LP2 (~63 mA); U-Boot boots only | PR #10 |
+| DT LDO3 + LDO1 always on | Type Cover dead after suspend or re-attach | PR #12 |
+| DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | PR #12 |
+| `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth: device tree had it, driver wasn't built | not sent yet |
+| `surface-rt-tweaks` package | Wi-Fi power save off (mwifiex drops out after screen blank) | not sent yet |
 
-## Waiting for patch files
+## Getting an image
 
-The `APKBUILD.diff` lists them. They need exact copies (the workspace
-can't reach codeberg.org / lore.kernel.org yet):
+Actions → **Build Surface RT image** → *Run workflow* (pick the UI; edge is
+the default). It also runs on every push that changes the build. The kernel
+build takes about an hour. The artifact holds `nura-surface-rt-<ui>-<date>.img.xz`,
+its sha256 and the patches used.
 
-| # | Patch | Source | Status upstream |
-|---|---|---|---|
-| 0001 | tps65910 shutdown hang | lore, f9060b7b867b | applied, regulator for-7.5 |
-| 0002 | kCFI type hashes for Tegra sleep functions | libre-tegra PR #10, e5ff31c2a8 | not yet sent |
-| 0003 | PMC LP1 power-good time, **v2** | lore, 18 Dec | on list, no review yet |
-| 0004 | DT: `nvidia,suspend-mode = <1>` | PR #10, 23bbd5f43e | to be folded by maintainer |
-| 0005-0007 | DT: LDO3 + LDO1 always on, panel from pll_d | PR #12, 43cd887880 | open; LDO3 questioned |
+Default login: user `user`, password `147147` (or what you entered).
+Change it with `passwd` after the first login.
 
-## Testing checklist (on device, U-Boot and UEFI boot paths)
+## Installing (from the Nura wiki)
+
+1. Jailbreak: enable test signing and install Yahallo to disable Secure
+   Boot ([OpenRT guide](https://windows-rt-devices.gitbook.io/windows/tools/tegra-jailbreak-usb)).
+2. Write the image to a **USB drive** (the SD slot can't boot):
+   `xz -dc nura-surface-rt-*.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync`
+3. Power off, plug in the USB drive, hold **Volume Down**, press **Power**,
+   release Volume Down when the Surface logo appears.
+4. To move to the eMMC later, follow the wiki's "Installation on eMMC".
+
+## After first boot, please check
 
 - `poweroff` and `reboot` complete
-- `echo 0 > /sys/devices/system/cpu/cpu1/online` and back, 10 rounds
-- `rtcwake -m mem -s 20` x10, check `/sys/power/suspend_stats/fail`
-- `dmesg | grep -i cfi`: should be empty once 0002 is in
-- `hciconfig` / `bluetoothctl show` lists a controller; pair a device
-- Wi-Fi survives screen blank + suspend with no `nmcli` step
+- `for i in 1 2 3; do echo 0 > /sys/devices/system/cpu/cpu$i/online; done`, then back to 1
+- `rtcwake -m mem -s 20` a few times; `cat /sys/power/suspend_stats/fail`
+- `dmesg | grep -iE 'cfi|btmrvl|mwifiex'`
+- `bluetoothctl show` lists a controller; pair something
+- Wi-Fi survives screen blank and suspend
 - Type Cover survives lid-close suspend and detach/re-attach
 
-## Not fixable by config or packaging
+## Still not working (needs driver work)
 
-- **Microphones**: codec is WM8962 (`sound` node, line ~813). The DT routes
-  outputs only. Needs the mic wiring (which WM8962 IN/DMIC pins, bias)
-  from the Windows ACPI/driver data (curdbecker/surface-rt-re), then DT
-  routing + mixer defaults, tested on hardware.
-- **Camera**: Tegra30 VI/CSI capture and both sensor drivers. Driver work.
-- **3D**: no upstream Mesa driver for the Tegra 3 GPU (only the
-  experimental grate/opentegra work). Not a packaging problem.
-- **LP0 deep suspend**: libre-tegra issue #11, kernel work.
-- **U-Boot keyboard**: U-Boot driver work.
+- **Microphones**: WM8962 codec, the DT routes outputs only
+- **Camera**: Tegra30 VI/CSI and sensor drivers
+- **3D**: no Mesa driver for the Tegra 3 GPU beyond experimental grate work
+- **LP0 deep suspend** (libre-tegra #11), **keyboard in U-Boot**
+
+## Layout
+
+- `scripts/fetch-patches.sh`: downloads the kernel patches into `patches/`
+- `scripts/apply.sh PMAPORTS`: adds them to `linux-postmarketos-grate`,
+  applies `config/*.fragment`, copies `packages/*` into pmaports
+- `.github/workflows/build-image.yml`: pmbootstrap build and image export
