@@ -11,7 +11,7 @@ show() { [ -r "$1" ] && { section "$1"; cat "$1" 2>&1; }; }
 {
 	section "surface-rt-diag"; date; uname -a
 	show /proc/cmdline
-	show /proc/device-tree/model; echo
+	section /proc/device-tree/model; tr -d "\000" < /proc/device-tree/model; echo
 
 	# kernel and boot path
 	run sh -c 'dmesg 2>/dev/null || cat /var/log/dmesg'
@@ -27,7 +27,7 @@ show() { [ -r "$1" ] && { section "$1"; cat "$1" 2>&1; }; }
 	# audio and microphones
 	run cat /proc/asound/cards
 	command -v surface-rt-mic >/dev/null && run surface-rt-mic status
-	command -v amixer >/dev/null && run amixer -c 0 contents
+	command -v amixer >/dev/null && run amixer -c WM8962 contents
 
 	# Wi-Fi and Bluetooth
 	run sh -c 'ls -l /sys/bus/sdio/devices/ 2>&1; for d in /sys/bus/sdio/devices/*; do echo "$d vendor=$(cat $d/vendor 2>/dev/null) device=$(cat $d/device 2>/dev/null) driver=$(basename $(readlink $d/driver 2>/dev/null) 2>/dev/null)"; done'
@@ -35,6 +35,11 @@ show() { [ -r "$1" ] && { section "$1"; cat "$1" 2>&1; }; }
 	command -v iw >/dev/null && run sh -c 'for i in $(iw dev | awk "/Interface/ {print \$2}"); do iw dev $i get power_save; iw dev $i link; done'
 	command -v bluetoothctl >/dev/null && run timeout 10 bluetoothctl show
 	run sh -c 'ls /sys/class/bluetooth 2>&1'
+	run sh -c 'for c in /sys/bus/mmc/devices/*; do echo "$c: type=$(cat $c/type 2>/dev/null) name=$(cat $c/name 2>/dev/null)"; ls $c | grep : ; done'
+	run sh -c 'lsmod | grep -i -E "btmrvl|bluetooth|mwifiex|hid_sensor|iio" || true'
+	run sh -c 'modinfo -n btmrvl_sdio 2>&1'
+	section "power supplies"; for p in /sys/class/power_supply/*; do [ -e "$p/uevent" ] && { echo "-- $p"; cat "$p/uevent"; }; done 2>&1
+	section "iio sensors"; for d in /sys/bus/iio/devices/iio:device*; do [ -e "$d/name" ] && echo "$d: $(cat $d/name)"; done 2>&1
 
 	# cameras: what the kernel sees on the camera I2C bus (no probing)
 	run sh -c 'for b in /sys/bus/i2c/devices/i2c-*; do echo "$b: $(cat $b/name 2>/dev/null)"; done'
@@ -44,8 +49,8 @@ show() { [ -r "$1" ] && { section "$1"; cat "$1" 2>&1; }; }
 	run sh -c 'ls -l /dev/dri /sys/class/drm 2>&1'
 	run sh -c 'ls /sys/kernel/debug/dri 2>&1'
 	if command -v grate-run >/dev/null; then
-		command -v eglinfo >/dev/null && run timeout 20 env GRATE_DEBUG=1 grate-run eglinfo -B
-		command -v es2_info >/dev/null && run timeout 20 grate-run es2_info
+		command -v eglinfo >/dev/null && run sh -c 'timeout 20 grate-run eglinfo -B 2>&1 | grep -E "platform:|renderer|version:|failed"'
+		[ -n "${DISPLAY:-}" ] && command -v es2_info >/dev/null && run timeout 20 grate-run es2_info
 	fi
 
 	# packages that matter here
