@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=On-screen keyboard (Surface RT)
+Comment=Start Onboard hidden so it can pop up in text fields
+Exec=onboard --startup-delay=3
+OnlyShowIn=XFCE;MATE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

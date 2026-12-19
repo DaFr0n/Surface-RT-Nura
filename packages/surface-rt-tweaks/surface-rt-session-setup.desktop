@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Surface RT session setup
+Comment=Map the Windows key to the application menu (runs once)
+Exec=/usr/libexec/surface-rt-session-setup
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
