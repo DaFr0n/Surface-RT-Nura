@@ -20,7 +20,7 @@ fi
 
 # Pick a replacement: a Nura logo if one is installed, else the theme's icon.
 logo=start-here
-for f in /usr/share/pixmaps/nura*.svg /usr/share/pixmaps/nura*.png \
+for f in /usr/share/pixmaps/nura-logo.svg /usr/share/pixmaps/nura*.svg /usr/share/pixmaps/nura*.png \
 	/usr/share/icons/hicolor/scalable/apps/nura*.svg; do
 	[ -e "$f" ] && { logo=$f; break; }
 done
