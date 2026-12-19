@@ -7,20 +7,20 @@ extra patches.
 
 ## What's in the image
 
-| Change | Fixes | Upstream status |
+| Change | Fixes | Source / upstream status |
 |---|---|---|
-| tps65910 shutdown patch | `poweroff`/`reboot` hang on a black screen | applied for 7.5 |
-| kCFI type hashes for Tegra sleep code | CPU hotplug, cpuidle CC6 and suspend crash (kernel is clang + `CONFIG_CFI=y`) | libre-tegra PR #10 |
-| PMC LP1 power-good timer, v2 | LP1 suspend never wakes | on linux-tegra, 18 Dec |
-| DT `nvidia,suspend-mode = <1>` | LP1 suspend (~33 mA) instead of LP2 (~63 mA); U-Boot boots only | PR #10 |
-| DT LDO3 + LDO1 always on | Type Cover dead after suspend or re-attach | PR #12 |
-| DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | PR #12 |
-| `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth: device tree had it, driver wasn't built | not sent yet |
-| DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | ours, `patches/local/` |
-| `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | ours |
-| `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | ours |
-| `mesa-grate`: experimental 3D driver (**opt-in**, `grate-run`) | GPU acceleration for OpenGL ES 2 programs | grate Mesa 22.2 + 2 fixes of ours |
-| `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | ours |
+| tps65910 shutdown patch | `poweroff`/`reboot` hang on a black screen | Jerome Berclaz, [lore](https://lore.kernel.org/r/20261122-tps65910-shutdown-ext-control-v1-1-e86b284e8c6c@proton.me); [applied for 7.5](https://git.kernel.org/broonie/regulator/c/f9060b7b867b) |
+| kCFI type hashes for Tegra sleep code | CPU hotplug, cpuidle CC6 and suspend crash (kernel is clang + `CONFIG_CFI=y`) | Jerome Berclaz, [libre-tegra PR #10](https://codeberg.org/libre-tegra/linux/pulls/10) ([commit](https://codeberg.org/libre-tegra/linux/commit/e5ff31c2a828e30ce682d265c113158e0878449f)) |
+| PMC LP1 power-good timer, v2 | LP1 suspend never wakes | Jerome Berclaz, [lore, v2 18 Dec](https://lore.kernel.org/r/20261217-tegra-pmc-lp1-cpu-good-time-v2-1-c654a2177d71@proton.me) |
+| DT `nvidia,suspend-mode = <1>` | LP1 suspend (~33 mA) instead of LP2 (~63 mA); U-Boot boots only | Jerome Berclaz, [PR #10](https://codeberg.org/libre-tegra/linux/pulls/10) ([commit](https://codeberg.org/libre-tegra/linux/commit/23bbd5f43e5661cde8f953b858e0c537389dd4df)) |
+| DT LDO3 + LDO1 always on | Type Cover dead after suspend or re-attach | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
+| DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
+| `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth: device tree had it, driver wasn't built | this repo, not sent upstream yet |
+| DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | this repo, `patches/local/` (see [Sources](#sources-and-credits)) |
+| `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | this repo; workaround from the [Nura wiki](https://wiki.nura.eco/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)) |
+| `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | this repo |
+| `mesa-grate`: experimental 3D driver (**opt-in**, `grate-run`) | GPU acceleration for OpenGL ES 2 programs | [grate-driver/mesa](https://github.com/grate-driver/mesa/tree/22.2.4) + 2 fixes in this repo |
+| `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | this repo |
 
 ## Getting an image
 
@@ -111,3 +111,57 @@ packaged kernel to the job log. Nothing from them is stored in this repo.
 - `scripts/apply.sh PMAPORTS`: adds them to `linux-postmarketos-grate`,
   applies `config/*.fragment`, copies `packages/*` into pmaports
 - `.github/workflows/build-image.yml`: pmbootstrap build and image export
+
+## Sources and credits
+
+This repo only collects and packages work by others, plus small fixes of
+its own. Everything downloaded during a build comes from the places below;
+each keeps its own licence (Linux kernel patches: GPL-2.0, Mesa: MIT and
+others, Nura/pmaports: see that project).
+
+**Base system**
+- [Nura](https://nura.eco) (formerly postmarketOS):
+  [pmaports](https://gitlab.nura.eco/nura/pmaports) (device package
+  `device-microsoft-surface-rt`, kernel package `linux-postmarketos-grate`)
+  and [pmbootstrap](https://gitlab.nura.eco/nura/pmbootstrap), which builds
+  the image.
+- Kernel: [libre-tegra/linux](https://codeberg.org/libre-tegra/linux)
+  (`stable` at `eab1ff1`), maintained by Svyatoslav Ryhel; the Surface RT
+  device tree is by Jonas Schwöbel.
+- Device status and the Wi-Fi power-save workaround:
+  [Nura wiki, Microsoft Surface RT](https://wiki.nura.eco/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)).
+
+**Kernel patches** (downloaded by `scripts/fetch-patches.sh`)
+- 0001-0005: Jerome Berclaz, from
+  [libre-tegra PR #10](https://codeberg.org/libre-tegra/linux/pulls/10),
+  [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) and the
+  linux-tegra / regulator mailing lists (links in the table above).
+- 0101 (microphones, this repo): uses the WM8962 `gpio-cfg` binding from
+  Linux ([wlf,wm8962.yaml](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/sound/wlf%2Cwm8962.yaml))
+  with the pin functions of the Wolfson reference design given there. That
+  the internal mic is digital comes from the Windows RT audio driver
+  description (see Research data). The pin choice is not confirmed.
+
+**GPU driver**
+- [grate-driver](https://github.com/grate-driver) project (Dmitry Osipenko
+  and contributors): [mesa](https://github.com/grate-driver/mesa/tree/22.2.4)
+  branch `22.2.4` at `4621b88`, built unchanged except for
+  `packages/mesa-grate/0001-*` (build with Python 3.12+) and `0002-*` (no BO
+  reuse without `GEM_CPU_PREP`), both from this repo.
+- The packaged kernel's grate host1x and Tegra DRM staging interface come
+  from libre-tegra (above).
+
+**Installation**
+- Jailbreak and Secure Boot bypass:
+  [OpenRT GitBook](https://windows-rt-devices.gitbook.io/windows/tools/tegra-jailbreak-usb)
+  and the [Open Surface RT project](https://openrt.gitbook.io/open-surfacert).
+
+**Research data** (read by the `inspect-*` workflows; nothing is stored here)
+- ACPI tables (WM8962 at I2C 0x1a, GPIOs PW2/PW3/PS3, camera and Wi-Fi
+  resources): [curdbecker/surface-rt-re](https://github.com/curdbecker/surface-rt-re).
+- Windows RT driver package (audio driver description, camera ISP tuning
+  names): [Internet Archive, windows-rt-drivers](https://archive.org/details/windows-rt-drivers),
+  `Extracted/Microsoft_Surface_RT_Drivers.zip`.
+- Linux WM8962 codec driver and Tegra ASoC machine driver (control and
+  widget names): [torvalds/linux](https://github.com/torvalds/linux) and
+  libre-tegra.
