@@ -19,6 +19,7 @@ on:
     paths:
       - patches/**
       - scripts/**
+      - '!scripts/research/**'
       - config/**
       - packages/**
       - .github/workflows/build-image.yml
