@@ -32,15 +32,17 @@ its sha256 and the patches used.
 Default login: user `user`, password `147147` (or what you entered).
 Change it with `passwd` after the first login.
 
-## Installing (from the Nura wiki)
+## Installing
 
-1. Jailbreak: enable test signing and install Yahallo to disable Secure
-   Boot ([OpenRT guide](https://windows-rt-devices.gitbook.io/windows/tools/tegra-jailbreak-usb)).
-2. Write the image to a **USB drive** (the SD slot can't boot):
-   `xz -dc nura-surface-rt-*.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync`
+**Full step-by-step guide: [INSTALL.md](INSTALL.md)** (jailbreak, flashing,
+first boot, moving to the eMMC, troubleshooting). In short:
+
+1. Disable Secure Boot with Golden Keys + Yahallo
+   ([OpenRT guide](https://windows-rt-devices.gitbook.io/windows/tools/tegra-jailbreak-usb)).
+2. Write the image to a **USB drive** (the SD slot can't boot) with
+   balenaEtcher or `dd`.
 3. Power off, plug in the USB drive, hold **Volume Down**, press **Power**,
    release Volume Down when the Surface logo appears.
-4. To move to the eMMC later, follow the wiki's "Installation on eMMC".
 
 ## After first boot, please check
 
