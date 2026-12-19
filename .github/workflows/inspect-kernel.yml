@@ -16,7 +16,8 @@ jobs:
             https://codeberg.org/libre-tegra/linux/archive/eab1ff1e1eefc77e0adb3384f45dc3aadd9f5714.tar.gz
           tar xzf linux.tar.gz --wildcards 'linux/sound/soc/tegra/*' 'linux/sound/soc/codecs/wm8962*' \
             'linux/drivers/staging/media/tegra-video/*' 'linux/drivers/media/i2c/*' \
-            'linux/arch/arm/boot/dts/nvidia/tegra30*.dts*' 'linux/Documentation/devicetree/bindings/sound/*tegra*'
+            'linux/arch/arm/boot/dts/nvidia/tegra30*.dts*' 'linux/Documentation/devicetree/bindings/sound/*tegra*' \
+            'linux/include/uapi/drm/tegra_drm.h' 'linux/drivers/gpu/drm/tegra/*' 'linux/drivers/gpu/host1x/*'
 
       - name: WM8962 machine driver
         working-directory: linux
@@ -42,3 +43,20 @@ jobs:
 
       - name: Camera sensor drivers present
         run: ls linux/drivers/media/i2c/ | grep -iE '^ov|^mt9|^imx|^ar0' | tr '\n' ' '
+
+      - name: Tegra DRM interface (for the grate GPU driver)
+        working-directory: linux
+        run: |
+          echo "== ioctls in include/uapi/drm/tegra_drm.h"
+          grep -oE 'DRM_TEGRA_[A-Z0-9_]+[[:space:]]+0x[0-9a-f]+' include/uapi/drm/tegra_drm.h
+          echo "== driver version / staging gate"
+          grep -nE 'DRIVER_(MAJOR|MINOR)|CONFIG_DRM_TEGRA_STAGING|DRM_IOCTL_DEF_DRV\(TEGRA_' drivers/gpu/drm/tegra/drm.c
+          grep -n -A8 'config DRM_TEGRA_STAGING' drivers/gpu/drm/tegra/Kconfig
+          echo "== gr3d"
+          ls drivers/gpu/drm/tegra/ | tr '\n' ' '
+
+      - name: Packaged kernel config (DRM/host1x)
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://gitlab.nura.eco/nura/pmaports.git pmaports
+          git -C pmaports sparse-checkout set device/testing/linux-postmarketos-grate
+          grep -E 'DRM_TEGRA|HOST1X|CONFIG_DRM=|DRM_FBDEV' pmaports/device/testing/linux-postmarketos-grate/config-postmarketos-grate.armv7
