@@ -21,6 +21,7 @@ extra patches.
 | `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | this repo |
 | `mesa-grate`: experimental 3D driver (**opt-in**, `grate-run`) | GPU acceleration for OpenGL ES 2 programs | [grate-driver/mesa](https://github.com/grate-driver/mesa/tree/22.2.4) + 2 fixes in this repo |
 | `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | this repo |
+| `surface-rt-tweaks`: `surface-rt-install-emmc` | one command to move Nura from USB to the internal storage | this repo |
 
 ## Getting an image
 
@@ -43,6 +44,8 @@ first boot, moving to the eMMC, troubleshooting). In short:
    balenaEtcher or `dd`.
 3. Power off, plug in the USB drive, hold **Volume Down**, press **Power**,
    release Volume Down when the Surface logo appears.
+4. Optional, erases Windows: `sudo surface-rt-install-emmc` copies the
+   running system to the internal storage.
 
 ## After first boot, please check
 

@@ -121,30 +121,29 @@ The README lists the full checklist and what each feature needs.
 
 This **erases Windows RT and everything on the eMMC** for good (unless you
 made a recovery image in step 1). Do it only once Nura works well from USB.
-Writing this image straight to the eMMC has not been tested on a device
-yet; if it fails to boot, the USB drive still works and you can retry.
+It has not been tested on a device yet; if it fails to boot, the USB drive
+still works and you can retry.
 
-1. Boot Nura from USB (step 5) and copy the `.img.xz` onto it, e.g. from a
-   second USB stick or by downloading it again.
-2. Find the eMMC. It is the 32 or 64 GB disk without the USB drive's size,
-   normally `/dev/mmcblk0`; the SD card, if any, is `/dev/mmcblk1`:
+While booted from the USB drive, run:
 
-       lsblk -d -o NAME,SIZE,MODEL
+    sudo surface-rt-install-emmc
 
-3. Write the image to it (check the device name twice):
+It finds the internal storage (never the USB drive or an SD card), shows
+what it will erase and asks you to type `ERASE`. It then copies the running
+system across, with the same partition layout and IDs as the image, so your
+password, Wi-Fi networks and files come along. It takes a few minutes.
 
-       xz -dc nura-surface-rt-xfce4-<date>.img.xz | sudo dd of=/dev/mmcblk0 bs=4M status=progress conv=fsync
+When it says *Done*:
 
-4. `sudo poweroff`, **unplug the USB drive** (both drives carry the same
-   partition labels, so leaving it in can boot the wrong one), then press
-   **Power** normally. The first boot grows the root partition to fill the
-   eMMC.
-5. Log in and run `passwd` again: the eMMC install starts with the
-   default password.
+    sudo poweroff
 
-Alternatively, the Nura wiki describes installing to the eMMC with
-`pmbootstrap install --disk /dev/mmcblk0` from the running USB system. That
-installs Nura's standard packages, **without** the fixes from this repo.
+**Unplug the USB drive** (both now carry the same IDs, so leaving it in can
+boot the wrong one), then press **Power** normally, without Volume Down.
+
+Prefer to flash the image file instead? With the `.img.xz` on a stick
+mounted at `/mnt/stick`:
+
+    xz -dc /mnt/stick/nura-surface-rt-*.img.xz | sudo dd of=/dev/mmcblk0 bs=4M status=progress conv=fsync
 
 ## 8. Updating
 
