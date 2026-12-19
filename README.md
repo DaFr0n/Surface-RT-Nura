@@ -19,6 +19,7 @@ extra patches.
 | DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | ours, `patches/local/` |
 | `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | ours |
 | `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | ours |
+| `mesa-grate`: experimental 3D driver (**opt-in**, `grate-run`) | GPU acceleration for OpenGL ES 2 programs | grate Mesa 22.2 + 2 fixes of ours |
 | `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | ours |
 
 ## Getting an image
@@ -67,6 +68,22 @@ DMICDAT on GPIO5; headset mic on IN3R). To test:
 If the internal mic is silent, `dmesg | grep -i wm8962` and the output of
 `surface-rt-mic status` tell us which pin guess to change.
 
+## GPU acceleration (experimental, opt-in)
+
+The image includes `mesa-grate`: Mesa 22.2 with the grate driver for the
+Tegra 3 GPU, installed in `/usr/lib/mesa-grate` beside the normal Mesa, so
+the desktop keeps working if the driver misbehaves. The packaged kernel
+already has what it needs (grate host1x, `CONFIG_DRM_TEGRA_STAGING`).
+
+    grate-run es2gears_x11          # in the desktop
+    grate-run kmscube               # from a text console (Ctrl+Alt+F2)
+    GRATE_DEBUG=1 grate-run eglinfo # see which driver loaded
+
+Expect OpenGL ES 2 only, missing features and possible GPU hangs; desktop
+OpenGL programs fall back to software. Our fixes: building with Python 3.12+
+and not reusing buffers the GPU may still use (the mainline kernel lacks the
+`GEM_CPU_PREP` call grate relied on).
+
 ## Still not working
 
 - **Cameras**: the Windows camera driver ships ISP tuning for OV9726 (1 MP,
@@ -74,7 +91,6 @@ If the internal mic is silent, `dmesg | grep -i wm8962` and the output of
   among other sensors. Linux has no OV9726 driver, and the kernel's Tegra
   video driver has Tegra30 CSI but only Tegra20/Tegra210 VI. Needs a new
   sensor driver plus Tegra30 VI support, written and tested on the device.
-- **3D**: no Mesa driver for the Tegra 3 GPU beyond the experimental grate work.
 - **LP0 deep suspend** (libre-tegra #11), **keyboard in U-Boot**: kernel and
   U-Boot work.
 

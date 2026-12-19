@@ -36,6 +36,7 @@ jobs:
       PMAPORTS_REF: ${{ inputs.pmaports_ref || 'main' }}
       PASSWORD: ${{ inputs.password || '147147' }}
       DEVICE: microsoft-surface-rt
+      LOCAL_PKGS: surface-rt-tweaks mesa-grate
     steps:
       - uses: actions/checkout@v4
 
@@ -75,17 +76,26 @@ jobs:
           pmbootstrap --aports ~/pmaports config
 
       - name: Update checksums
-        run: pmbootstrap --aports ~/pmaports checksum linux-postmarketos-grate surface-rt-tweaks
+        run: pmbootstrap --aports ~/pmaports checksum linux-postmarketos-grate $LOCAL_PKGS
 
-      - name: Build kernel and tweaks
+      - name: Build kernel and local packages
         run: |
           pmbootstrap --aports ~/pmaports -y build --arch armv7 \
-            linux-postmarketos-grate surface-rt-tweaks
+            linux-postmarketos-grate $LOCAL_PKGS
 
       - name: Build image
         run: |
+          # GL test programs for the grate driver, if this channel has them
+          extra=""
+          pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk update -q || true
+          for p in kmscube mesa-utils mesa-demos glmark2; do
+            if pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk search -qe "$p" | grep -qx "$p"; then
+              extra="$extra,$p"
+            fi
+          done
+          echo "test tools:${extra:- none}"
           pmbootstrap --aports ~/pmaports -y install \
-            --password "$PASSWORD" --add surface-rt-tweaks
+            --password "$PASSWORD" --add "$(echo $LOCAL_PKGS | tr ' ' ',')$extra"
           pmbootstrap --aports ~/pmaports export ~/export
 
       - name: Compress image

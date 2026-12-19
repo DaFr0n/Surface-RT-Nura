@@ -35,9 +35,12 @@ while IFS= read -r line; do
 	echo "$line" >> "$KCONFIG"
 done
 
-# 3. Extra Surface RT package (installed with --add surface-rt-tweaks)
-rm -rf "$PMAPORTS/main/surface-rt-tweaks"
-cp -r "$REPO/packages/surface-rt-tweaks" "$PMAPORTS/main/"
+# 3. Our own packages (surface-rt-tweaks, mesa-grate, ...)
+for pkg in "$REPO"/packages/*/; do
+	name=$(basename "$pkg")
+	rm -rf "$PMAPORTS/main/$name"
+	cp -r "$pkg" "$PMAPORTS/main/$name"
+done
 
 echo "== kernel APKBUILD =="
 grep -nE '^(pkgrel|source)=|\.patch$' "$KDIR/APKBUILD"
