@@ -1,0 +1,58 @@
+name: Inspect Windows RT Bluetooth driver
+
+# Research helper: the ACPI tables put Bluetooth on UART-C (\_SB.UAR3,
+# HID NVDAF000, 115200 baud, GPIO PD1 + wake IRQ PU6), not on SDIO.
+# This prints how the Windows driver brings it up (INF, firmware files,
+# strings). Results go to the job log only; nothing is stored.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download and unpack
+        run: |
+          curl -fsSL --retry 3 -o drv.zip \
+            https://archive.org/download/windows-rt-drivers/Extracted/Microsoft_Surface_RT_Drivers.zip
+          mkdir drv && cd drv && unzip -q ../drv.zip
+          find . -iname '*.inf' | while read -r f; do
+            if grep -qP '\x00' "$f"; then iconv -f UTF-16 -t UTF-8 "$f" | tr -d '\r' > "$f.txt"
+            else tr -d '\r' < "$f" > "$f.txt"; fi
+          done
+
+      - name: Which driver packages mention Bluetooth / NVDAF000 / UART
+        working-directory: drv
+        run: |
+          grep -ailE 'NVDAF000|bluetooth|BTH|mrvl|marvell|uart' $(find . -name '*.inf.txt') | tee ../bt-infs.txt
+          echo; echo "##### all driver folders"; find . -maxdepth 3 -type d | sort
+
+      - name: Bluetooth INF contents
+        working-directory: drv
+        run: |
+          for f in $(cat ../bt-infs.txt); do
+            if grep -aiqE 'NVDAF000|bluetooth|BTH' "$f"; then
+              echo "################ $f"
+              grep -avE '^\s*;|^\s*$' "$f" | head -300
+              echo "---- files next to it"
+              ls -la "$(dirname "$f")"
+            fi
+          done
+
+      - name: Strings in the Bluetooth driver binaries and firmware
+        working-directory: drv
+        run: |
+          for f in $(cat ../bt-infs.txt); do
+            grep -aiqE 'NVDAF000|bluetooth|BTH' "$f" || continue
+            for b in $(find "$(dirname "$f")" -type f \( -iname '*.sys' -o -iname '*.dll' -o -iname '*.bin' -o -iname '*.dat' -o -iname '*.fw' \)); do
+              echo "################ $b ($(stat -c %s "$b") bytes) sha256 $(sha256sum "$b" | cut -c1-16)"
+              { strings -a -n 5 "$b"; strings -a -n 5 -e l "$b"; } |
+                grep -aiE 'baud|bps|[0-9]{6,7}|firmware|\.bin|helper|download|marvell|mrvl|8797|88w|hci|reset|gpio|power|wake|uart|flow|rts|cts|h4|h5|bcsp|3wire|vendor|patch' |
+                grep -avE 'microsoft\.com|Microsoft (Time|Root|Windows)' | sort -u | head -200
+            done
+          done
+
+      - name: Firmware files anywhere in the package
+        working-directory: drv
+        run: find . -type f \( -iname '*.bin' -o -iname '*.fw' -o -iname '*.hcd' -o -iname '*mrvl*' -o -iname '*8797*' \) -exec ls -la {} \;
