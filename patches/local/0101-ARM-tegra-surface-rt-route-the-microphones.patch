@@ -1,0 +1,53 @@
+From: Surface-RT-Nura <noreply@users.noreply.github.com>
+Subject: [PATCH] ARM: tegra: surface-rt: route the internal and headset microphones
+
+The sound node only routed the outputs, so no capture path existed.
+
+Windows describes the internal microphone as a digital microphone
+(nvawave.inf registers a "Digital Microphone" node). Configure WM8962
+GPIO3/GPIO5 as DMICCLK/DMICDAT as in the Wolfson reference design and
+route it as "Int Mic". Route the headset microphone to IN3R as on the
+reference design; the machine driver already enables WM8962 mic
+detection and keeps MICBIAS on.
+
+EXPERIMENTAL: the pin assignments are not confirmed from schematics.
+
+---
+diff --git a/arch/arm/boot/dts/nvidia/tegra30-microsoft-surface-rt.dts b/arch/arm/boot/dts/nvidia/tegra30-microsoft-surface-rt.dts
+--- a/arch/arm/boot/dts/nvidia/tegra30-microsoft-surface-rt.dts
++++ b/arch/arm/boot/dts/nvidia/tegra30-microsoft-surface-rt.dts
+@@ -248,6 +248,21 @@
+ 			PLLVDD-supply = <&vdd_1v8_vio>;
+ 			SPKVDD1-supply = <&vdd_1v8_vio>;
+ 			SPKVDD2-supply = <&vdd_1v8_vio>;
++
++			/*
++			 * Digital microphone on GPIO3 (DMICCLK) and GPIO5 (DMICDAT), as
++			 * in the WM8962 reference design. Windows lists the internal
++			 * microphone as a digital microphone; the pin assignment is not
++			 * confirmed from Surface RT schematics.
++			 */
++			gpio-cfg = <
++				0x0000 /* GPIO1: default */
++				0x0000 /* GPIO2: default */
++				0x0013 /* GPIO3: DMICCLK */
++				0x0000 /* GPIO4: default */
++				0x8014 /* GPIO5: DMICDAT */
++				0x0000 /* GPIO6: default */
++			>;
+ 		};
+ 
+ 		/* Texas Instruments TPS659110 PMIC */
+@@ -819,7 +834,11 @@
+ 			"Headphone Jack", "HPOUTR",
+ 			"Headphone Jack", "HPOUTL",
+ 			"Int Spk", "SPKOUTR",
+-			"Int Spk", "SPKOUTL";
++			"Int Spk", "SPKOUTL",
++			"DMICDAT", "Int Mic",
++			"Int Mic", "MICBIAS",
++			"IN3R", "Mic Jack",
++			"Mic Jack", "MICBIAS";
+ 
+ 		nvidia,i2s-controller = <&tegra_i2s1>;
+ 		nvidia,audio-codec = <&wm8962>;

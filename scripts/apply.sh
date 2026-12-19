@@ -12,9 +12,10 @@ KCONFIG="$KDIR/config-postmarketos-grate.armv7"
 ls "$REPO"/patches/*.patch >/dev/null 2>&1 || {
 	echo "no patches; run scripts/fetch-patches.sh first" >&2; exit 1; }
 
-# 1. Kernel patches: copy them in, list them in source=, bump pkgrel
-cp "$REPO"/patches/*.patch "$KDIR/"
-python3 - "$KDIR/APKBUILD" $(cd "$REPO/patches" && ls ./*.patch | sed 's|^\./||' | sort) <<'EOF'
+# 1. Kernel patches: downloaded ones (patches/) then our own
+#    (patches/local/), copied in and listed in source=, pkgrel bumped
+cp "$REPO"/patches/*.patch "$REPO"/patches/local/*.patch "$KDIR/"
+python3 - "$KDIR/APKBUILD" $( (cd "$REPO/patches" && ls ./*.patch; cd local && ls ./*.patch) | sed 's|^\./||' | sort) <<'EOF'
 import re, sys
 path, names = sys.argv[1], sys.argv[2:]
 s = open(path).read()

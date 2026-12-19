@@ -1,0 +1,2 @@
+# Select the built-in digital microphone when the Surface RT sound card appears
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", DRIVERS=="tegra-wm8962", RUN+="/usr/bin/surface-rt-mic internal"
