@@ -104,7 +104,13 @@ jobs:
           mkdir -p out
           NAME="nura-surface-rt-${UI}-$(date +%Y%m%d)"
           sudo cat ~/export/"$DEVICE".img | xz -T0 -6 > "out/$NAME.img.xz"
-          cp patches/*.patch out/
+          cp patches/*.patch patches/local/*.patch out/ 2>/dev/null || true
+          # packages to update an existing install with `apk add --allow-untrusted`
+          mkdir -p out/packages
+          for p in linux-postmarketos-grate $LOCAL_PKGS; do
+            sudo find ~/.local/var/pmbootstrap/packages -name "$p-[0-9]*.apk" -exec cp {} out/packages/ \;
+          done
+          sudo chown -R "$(id -u)" out
           (cd out && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
           ls -lh out
 
