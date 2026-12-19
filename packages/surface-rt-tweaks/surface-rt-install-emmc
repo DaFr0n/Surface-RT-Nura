@@ -1,0 +1,157 @@
+#!/bin/sh
+# surface-rt-install-emmc: copy the running Nura system (booted from USB)
+# onto the Surface RT's internal storage (eMMC). ERASES Windows RT.
+#
+# The eMMC gets the same partition table, partition IDs, filesystem labels
+# and UUIDs as the USB drive, exactly as flashing the image would, so the
+# boot entries and /etc/fstab keep working. Your files, Wi-Fi networks and
+# password are copied too.
+#
+# Usage: sudo surface-rt-install-emmc [--yes]
+#
+# For testing only, the source and target can be overridden:
+#   SRC_ROOT=/ SRC_BOOT=/boot TARGET=/dev/mmcblk0
+set -eu
+
+SRC_ROOT=${SRC_ROOT:-/}
+SRC_BOOT=${SRC_BOOT:-/boot}
+WORK=/run/surface-rt-install
+ASSUME_YES=0
+[ "${1:-}" = "--yes" ] && ASSUME_YES=1
+
+die() { echo "error: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+
+[ "$(id -u)" = 0 ] || die "run it with sudo"
+for c in sfdisk blkid findmnt lsblk mkfs.ext4 mkfs.vfat; do
+	command -v "$c" >/dev/null || die "missing $c (sudo apk add sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools)"
+done
+
+# /dev/mmcblk0 -> /dev/mmcblk0p1, /dev/sda -> /dev/sda1
+part() { case $1 in *[0-9]) echo "${1}p$2" ;; *) echo "$1$2" ;; esac; }
+
+# --- where are we running from? ---
+root_dev=$(findmnt -nvo SOURCE "$SRC_ROOT") || die "cannot find the root filesystem"
+boot_dev=$(findmnt -nvo SOURCE "$SRC_BOOT") || die "$SRC_BOOT is not a separate partition"
+src_disk=/dev/$(lsblk -no PKNAME "$root_dev" | head -1)
+[ "/dev/$(lsblk -no PKNAME "$boot_dev" | head -1)" = "$src_disk" ] ||
+	die "boot and root are on different disks"
+
+# --- find the eMMC (not the SD card, not its boot0/boot1/rpmb areas) ---
+if [ -z "${TARGET:-}" ]; then
+	for b in /sys/block/mmcblk*; do
+		n=${b##*/}
+		case $n in *boot*|*rpmb*) continue ;; esac
+		[ "$(cat "$b/device/type" 2>/dev/null)" = MMC ] || continue
+		[ "$(cat "$b/removable" 2>/dev/null)" = 0 ] || continue
+		TARGET=/dev/$n
+	done
+fi
+[ -n "${TARGET:-}" ] && [ -b "$TARGET" ] || die "no internal eMMC found"
+[ "$TARGET" != "$src_disk" ] || die "already running from the eMMC ($TARGET); boot from the USB drive"
+
+# --- sizes ---
+tgt_bytes=$(lsblk -bdno SIZE "$TARGET")
+boot_bytes=$(lsblk -bdno SIZE "$boot_dev")
+root_used=$(df -Pk "$SRC_ROOT" | awk 'NR==2 {print $3 * 1024}')
+need=$((boot_bytes + root_used + root_used / 10 + 256 * 1024 * 1024))
+[ "$tgt_bytes" -gt "$need" ] ||
+	die "eMMC too small: $((tgt_bytes >> 20)) MiB, need about $((need >> 20)) MiB"
+
+boot_fs=$(blkid -o value -s TYPE "$boot_dev")
+root_fs=$(blkid -o value -s TYPE "$root_dev")
+case $boot_fs in vfat|ext2|ext4) ;; *) die "boot filesystem $boot_fs not supported" ;; esac
+case $root_fs in ext4) ;; *) die "root filesystem $root_fs not supported (encrypted install?)" ;; esac
+boot_num=$(cat "/sys/class/block/${boot_dev##*/}/partition")
+root_num=$(cat "/sys/class/block/${root_dev##*/}/partition")
+
+echo
+echo "  Copy from : $src_disk ($(lsblk -dno SIZE,MODEL "$src_disk" | xargs))"
+echo "  Write to  : $TARGET ($(lsblk -dno SIZE "$TARGET" | xargs), internal storage)"
+echo "  System    : $((root_used >> 20)) MiB used"
+echo
+echo "  This ERASES EVERYTHING on $TARGET, including Windows RT."
+echo "  It cannot be undone without a Windows recovery image."
+echo
+if [ "$ASSUME_YES" != 1 ]; then
+	printf 'Type ERASE to continue: '
+	read -r answer
+	[ "$answer" = ERASE ] || die "cancelled, nothing was changed"
+fi
+
+# --- partition: same table as the USB drive, last partition fills the eMMC ---
+say "Unmounting anything on $TARGET"
+for p in $(lsblk -lnpo NAME "$TARGET" | tail -n +2); do umount "$p" 2>/dev/null || true; done
+
+say "Partitioning $TARGET"
+wipefs -aq "$TARGET" 2>/dev/null || dd if=/dev/zero of="$TARGET" bs=1M count=8 conv=fsync 2>/dev/null
+nparts=$(sfdisk -d "$src_disk" | grep -c ' : start=')
+i=0
+sfdisk -d "$src_disk" | grep -v -e '^device:' -e '^last-lba:' -e '^first-lba:' |
+while IFS= read -r line; do
+	case $line in
+	*" : start="*)
+		i=$((i + 1))
+		name=${line%% :*}; rest=${line#* : }
+		num=$(echo "$name" | sed 's/.*[^0-9]//')
+		# the last partition grows to fill the eMMC
+		[ "$i" = "$nparts" ] && rest=$(echo "$rest" | sed 's/size= *[0-9]*, *//')
+		echo "$(part "$TARGET" "$num") : $rest" ;;
+	*) echo "$line" ;;
+	esac
+done | sfdisk -q --wipe always --wipe-partitions always "$TARGET"
+partx -u "$TARGET" 2>/dev/null || true
+command -v udevadm >/dev/null && udevadm settle 2>/dev/null || true
+sleep 2
+
+tboot=$(part "$TARGET" "$boot_num")
+troot=$(part "$TARGET" "$root_num")
+[ -b "$tboot" ] && [ -b "$troot" ] || die "new partitions $tboot / $troot did not appear"
+
+# --- filesystems with the same labels and UUIDs ---
+say "Creating filesystems"
+blabel=$(blkid -o value -s LABEL "$boot_dev" || true)
+buuid=$(blkid -o value -s UUID "$boot_dev")
+rlabel=$(blkid -o value -s LABEL "$root_dev" || true)
+ruuid=$(blkid -o value -s UUID "$root_dev")
+case $boot_fs in
+vfat) mkfs.vfat -F 32 ${blabel:+-n "$blabel"} -i "$(echo "$buuid" | tr -d -)" "$tboot" >/dev/null ;;
+*)    mkfs.$boot_fs -qF ${blabel:+-L "$blabel"} -U "$buuid" "$tboot" ;;
+esac
+mkfs.ext4 -qF ${rlabel:+-L "$rlabel"} -U "$ruuid" "$troot"
+
+# --- copy ---
+mkdir -p "$WORK/src" "$WORK/root"
+cleanup() {
+	umount "$WORK/root/boot" 2>/dev/null || true
+	umount "$WORK/root" 2>/dev/null || true
+	umount "$WORK/src" 2>/dev/null || true
+}
+trap cleanup EXIT
+mount --bind "$SRC_ROOT" "$WORK/src"   # the root filesystem only, without /proc, /sys, /boot...
+mount "$troot" "$WORK/root"
+say "Copying the system ($((root_used >> 20)) MiB, takes a few minutes)"
+cp -a "$WORK/src/." "$WORK/root/"
+mkdir -p "$WORK/root/boot"
+mount "$tboot" "$WORK/root/boot"
+say "Copying /boot"
+if [ "$boot_fs" = vfat ]; then
+	cp -rp "$SRC_BOOT/." "$WORK/root/boot/" 2>/dev/null || cp -r "$SRC_BOOT/." "$WORK/root/boot/"
+else
+	cp -a "$SRC_BOOT/." "$WORK/root/boot/"
+fi
+sync
+
+# --- check ---
+say "Checking"
+[ "$(blkid -o value -s UUID "$troot")" = "$ruuid" ] || die "root UUID mismatch"
+[ "$(blkid -o value -s UUID "$tboot")" = "$buuid" ] || die "boot UUID mismatch"
+echo "    source $(du -sk "$WORK/src" | cut -f1) KiB, copy $(du -sk "$WORK/root" | cut -f1) KiB (copy includes /boot)"
+cleanup
+trap - EXIT
+sync
+
+echo
+echo "Done. Nura is on the internal storage."
+echo "Now: sudo poweroff, UNPLUG the USB drive, then press Power (no Volume Down)."
+echo "Keep the USB drive: it still boots if anything goes wrong."

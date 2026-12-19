@@ -1,12 +1,12 @@
 pkgname=surface-rt-tweaks
-pkgver=4
+pkgver=5
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils"
+depends="alsa-utils sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override
@@ -15,6 +15,7 @@ source="
 	surface-rt-session-setup.desktop
 	surface-rt-mic
 	surface-rt-diag
+	surface-rt-install-emmc
 	90-surface-rt-mic.rules
 	"
 
@@ -33,6 +34,8 @@ package() {
 		"$pkgdir"/usr/bin/surface-rt-mic
 	install -Dm755 "$srcdir"/surface-rt-diag \
 		"$pkgdir"/usr/bin/surface-rt-diag
+	install -Dm755 "$srcdir"/surface-rt-install-emmc \
+		"$pkgdir"/usr/bin/surface-rt-install-emmc
 	install -Dm644 "$srcdir"/90-surface-rt-mic.rules \
 		"$pkgdir"/usr/lib/udev/rules.d/90-surface-rt-mic.rules
 }
