@@ -1,16 +1,37 @@
 #!/bin/sh
-# Per-user, run once at the first XFCE login: open the application menu
-# with the Windows key (Super_L) on the tablet and on the Type Cover.
-marker="${XDG_CONFIG_HOME:-$HOME/.config}/surface-rt-tweaks/xfce-super-key-done"
-[ -e "$marker" ] && exit 0
+# Per-user XFCE fixes, run at every XFCE login (each step is idempotent):
+#  - open the application menu with the Windows key (Super_L), once
+#  - repair panel launcher icons that point at a file that no longer exists
+#    (the menu button still points at postmarketos-logo.svg after the
+#    rename to Nura, so it draws nothing)
 command -v xfconf-query >/dev/null || exit 0
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/surface-rt-tweaks"
 
-if command -v xfce4-popup-whiskermenu >/dev/null; then
-	cmd=xfce4-popup-whiskermenu
-else
-	cmd=xfce4-popup-applicationsmenu
+marker="$conf/xfce-super-key-done"
+if [ ! -e "$marker" ]; then
+	if command -v xfce4-popup-whiskermenu >/dev/null; then
+		cmd=xfce4-popup-whiskermenu
+	else
+		cmd=xfce4-popup-applicationsmenu
+	fi
+	xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/Super_L \
+		-n -t string -s "$cmd" && mkdir -p "$conf" && touch "$marker"
 fi
-xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/Super_L \
-	-n -t string -s "$cmd" || exit 0
 
-mkdir -p "${marker%/*}" && touch "$marker"
+# Pick a replacement: a Nura logo if one is installed, else the theme's icon.
+logo=start-here
+for f in /usr/share/pixmaps/nura*.svg /usr/share/pixmaps/nura*.png \
+	/usr/share/icons/hicolor/scalable/apps/nura*.svg; do
+	[ -e "$f" ] && { logo=$f; break; }
+done
+
+changed=0
+for p in $(xfconf-query -c xfce4-panel -l 2>/dev/null | grep '/button-icon$'); do
+	v=$(xfconf-query -c xfce4-panel -p "$p" 2>/dev/null) || continue
+	case $v in
+	/*) [ -e "$v" ] && continue
+		xfconf-query -c xfce4-panel -p "$p" -s "$logo" && changed=1 ;;
+	esac
+done
+[ "$changed" = 1 ] && command -v xfce4-panel >/dev/null && xfce4-panel -r >/dev/null 2>&1 &
+exit 0
