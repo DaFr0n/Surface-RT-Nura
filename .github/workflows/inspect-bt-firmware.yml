@@ -1,0 +1,72 @@
+name: Locate the BT_UART Wi-Fi firmware in the Windows driver
+
+# Research helper. The Windows Wi-Fi driver (mwls97w8arm.sys) embeds a
+# Marvell 8797 firmware built for "BT_UART" (Bluetooth on UART-C, as the
+# Surface RT is wired). Linux's sd8797_uapsta.bin is the all-SDIO build, so
+# the Bluetooth core never starts. This finds where the embedded image
+# sits so it can be extracted on the user's own device. Nothing from the
+# Windows package or linux-firmware is stored; results go to the log.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  locate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download
+        run: |
+          curl -fsSL --retry 3 -o drv.zip \
+            https://archive.org/download/windows-rt-drivers/Extracted/Microsoft_Surface_RT_Drivers.zip
+          echo "zip size: $(stat -c %s drv.zip)"
+          unzip -lv drv.zip | grep -i mwls97w8arm
+          unzip -q -j drv.zip 'Install/mwls97w8arm.inf_*/mwls97w8arm.sys' -d win
+          sha256sum win/mwls97w8arm.sys
+          curl -fsSL --retry 3 -o linux-sd8797.bin \
+            https://gitlab.com/kernel-firmware/linux-firmware/-/raw/main/mrvl/sd8797_uapsta.bin
+          sha256sum linux-sd8797.bin
+
+      - name: Learn the format from the Linux image
+        run: |
+          xxd linux-sd8797.bin | head -6
+          python3 scripts/research/fwwalk.py walk linux-sd8797.bin
+          strings -a linux-sd8797.bin | grep -a '\$Id' | head
+
+      - name: Find the embedded image in the Windows driver
+        run: |
+          python3 scripts/research/fwwalk.py find win/mwls97w8arm.sys 100000
+          echo "--- version strings"
+          grep -abo '\$Id: w8797[^$]*\$' win/mwls97w8arm.sys
+          echo "--- PE sections"
+          objdump -h win/mwls97w8arm.sys 2>/dev/null || python3 - <<'PY'
+          import struct
+          b = open('win/mwls97w8arm.sys', 'rb').read()
+          pe = struct.unpack_from('<I', b, 0x3c)[0]
+          n = struct.unpack_from('<H', b, pe + 6)[0]
+          opt = struct.unpack_from('<H', b, pe + 20)[0]
+          s = pe + 24 + opt
+          for i in range(n):
+              name, vsz, va, rsz, roff = struct.unpack_from('<8sIIII', b, s + 40 * i)
+              print(name.rstrip(b'\0').decode(), hex(va), hex(vsz), 'file', hex(roff), hex(rsz))
+          PY
+
+      - name: Bytes in front of the version string
+        run: |
+          off=$(grep -abo '\$Id: w8797' win/mwls97w8arm.sys | head -1 | cut -d: -f1)
+          echo "version string at $off"
+          # search backwards for the first record header the walker accepts
+          python3 - "$off" <<'PY'
+          import struct, sys
+          b = open('win/mwls97w8arm.sys', 'rb').read()
+          vid = int(sys.argv[1])
+          lin = open('linux-sd8797.bin', 'rb').read()
+          head = lin[:16]
+          print('linux first header', head.hex())
+          # same first 8 bytes (cmd+addr) anywhere?
+          i = b.find(head[:8])
+          print('first cmd+addr match at', i)
+          while i != -1:
+              print(' candidate', hex(i), b[i:i+32].hex()); i = b.find(head[:8], i + 1)
+          PY
