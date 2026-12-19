@@ -92,9 +92,7 @@ jobs:
         run: |
           mkdir -p out
           NAME="nura-surface-rt-${UI}-$(date +%Y%m%d)"
-          sudo cp -L ~/export/"$DEVICE".img "out/$NAME.img"
-          sudo chown "$USER" "out/$NAME.img"
-          xz -T0 -6 "out/$NAME.img"
+          sudo cat ~/export/"$DEVICE".img | xz -T0 -6 > "out/$NAME.img.xz"
           cp patches/*.patch out/
           (cd out && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
           ls -lh out
