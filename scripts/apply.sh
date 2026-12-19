@@ -1,0 +1,44 @@
+#!/bin/sh
+# Apply the Surface RT changes to a pmaports checkout.
+# Usage: scripts/apply.sh /path/to/pmaports
+set -eu
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+PMAPORTS=$(cd "$1" && pwd)
+KDIR="$PMAPORTS/device/testing/linux-postmarketos-grate"
+KCONFIG="$KDIR/config-postmarketos-grate.armv7"
+
+[ -f "$KDIR/APKBUILD" ] || { echo "no kernel package at $KDIR" >&2; exit 1; }
+ls "$REPO"/patches/*.patch >/dev/null 2>&1 || {
+	echo "no patches; run scripts/fetch-patches.sh first" >&2; exit 1; }
+
+# 1. Kernel patches: copy them in, list them in source=, bump pkgrel
+cp "$REPO"/patches/*.patch "$KDIR/"
+python3 - "$KDIR/APKBUILD" $(cd "$REPO/patches" && ls ./*.patch | sed 's|^\./||' | sort) <<'EOF'
+import re, sys
+path, names = sys.argv[1], sys.argv[2:]
+s = open(path).read()
+m = re.search(r'^source="(.*?)"', s, re.S | re.M)
+body = m.group(1)
+add = "".join(f"\t{n}\n" for n in names if n not in body)
+s = s[:m.start(1)] + body.rstrip("\n") + "\n" + add + s[m.end(1):]
+s = re.sub(r"^pkgrel=(\d+)", lambda r: f"pkgrel={int(r.group(1)) + 1}", s, count=1, flags=re.M)
+open(path, "w").write(s)
+EOF
+
+# 2. Kernel config fragment
+grep -E '^CONFIG_[A-Za-z0-9_]+=' "$REPO/config/linux-postmarketos-grate.fragment" |
+while IFS= read -r line; do
+	key=${line%%=*}
+	sed -i -e "/^$key=/d" -e "/^# $key is not set\$/d" "$KCONFIG"
+	echo "$line" >> "$KCONFIG"
+done
+
+# 3. Extra Surface RT package (installed with --add surface-rt-tweaks)
+rm -rf "$PMAPORTS/main/surface-rt-tweaks"
+cp -r "$REPO/packages/surface-rt-tweaks" "$PMAPORTS/main/"
+
+echo "== kernel APKBUILD =="
+grep -nE '^(pkgrel|source)=|\.patch$' "$KDIR/APKBUILD"
+echo "== kernel config =="
+grep -nE 'CONFIG_BT_MRVL' "$KCONFIG"

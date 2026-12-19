@@ -1,0 +1,115 @@
+name: Build Surface RT image
+
+on:
+  workflow_dispatch:
+    inputs:
+      ui:
+        description: User interface
+        type: choice
+        default: xfce4
+        options: [xfce4, mate, i3wm, sxmo-de-dwm, console]
+      pmaports_ref:
+        description: pmaports branch (main = edge, or e.g. v26.12)
+        default: main
+      password:
+        description: Initial password for user "user" (change it after first login)
+        default: "147147"
+  push:
+    branches: [main]
+    paths:
+      - patches/**
+      - scripts/**
+      - config/**
+      - packages/**
+      - .github/workflows/build-image.yml
+
+concurrency:
+  group: build-image
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      UI: ${{ inputs.ui || 'xfce4' }}
+      PMAPORTS_REF: ${{ inputs.pmaports_ref || 'main' }}
+      PASSWORD: ${{ inputs.password || '147147' }}
+      DEVICE: microsoft-surface-rt
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl xz-utils python3-pip
+          pip install --user --break-system-packages b4
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Get pmbootstrap and pmaports
+        run: |
+          git clone --depth 1 https://gitlab.nura.eco/nura/pmbootstrap.git ~/pmbootstrap
+          git clone --depth 1 -b "$PMAPORTS_REF" https://gitlab.nura.eco/nura/pmaports.git ~/pmaports
+          sudo ln -sf ~/pmbootstrap/pmbootstrap.py /usr/local/bin/pmbootstrap
+          git -C ~/pmaports log -1 --format='pmaports %h %s'
+
+      - name: Fetch kernel patches
+        run: scripts/fetch-patches.sh
+
+      - name: Apply Surface RT changes to pmaports
+        run: scripts/apply.sh ~/pmaports
+
+      - name: Set up pmbootstrap
+        run: |
+          yes '' | pmbootstrap --aports ~/pmaports init
+          pmbootstrap --aports ~/pmaports config device "$DEVICE"
+          pmbootstrap --aports ~/pmaports config ui "$UI"
+          pmbootstrap --aports ~/pmaports config user user
+          pmbootstrap --aports ~/pmaports config jobs "$(nproc)"
+          pmbootstrap --aports ~/pmaports config
+
+      - name: Update checksums
+        run: pmbootstrap --aports ~/pmaports checksum linux-postmarketos-grate surface-rt-tweaks
+
+      - name: Build kernel and tweaks
+        run: |
+          pmbootstrap --aports ~/pmaports -y build --arch armv7 \
+            linux-postmarketos-grate surface-rt-tweaks
+
+      - name: Build image
+        run: |
+          pmbootstrap --aports ~/pmaports -y install \
+            --password "$PASSWORD" --add surface-rt-tweaks
+          pmbootstrap --aports ~/pmaports export ~/export
+
+      - name: Compress image
+        run: |
+          mkdir -p out
+          NAME="nura-surface-rt-${UI}-$(date +%Y%m%d)"
+          sudo cp -L ~/export/"$DEVICE".img "out/$NAME.img"
+          sudo chown "$USER" "out/$NAME.img"
+          xz -T0 -6 "out/$NAME.img"
+          cp patches/*.patch out/
+          (cd out && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nura-surface-rt-${{ env.UI }}
+          path: out/
+          compression-level: 0
+          retention-days: 30
+
+      - name: Upload pmbootstrap log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmbootstrap-log
+          path: ~/.local/var/pmbootstrap/log.txt
+          if-no-files-found: ignore
