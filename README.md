@@ -44,6 +44,10 @@ Change it with `passwd` after the first login.
 
 ## After first boot, please check
 
+Quickest: run `sudo surface-rt-diag` and send the file it writes. It only
+reads (dmesg, suspend stats, audio mixer, Wi-Fi/Bluetooth state, I2C buses,
+GPU/EGL info) and changes nothing. Then, by hand:
+
 - `poweroff` and `reboot` complete
 - `for i in 1 2 3; do echo 0 > /sys/devices/system/cpu/cpu$i/online; done`, then back to 1
 - `rtcwake -m mem -s 20` a few times; `cat /sys/power/suspend_stats/fail`
