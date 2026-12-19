@@ -1,0 +1,72 @@
+From 474df46f2295e5bbb8e43ada1706d0a0bf1f8997 Mon Sep 17 00:00:00 2001
+From: Surface-RT-Nura <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 11:08:59 +0000
+Subject: [PATCH] grate: treat BOs as busy when the kernel has no GEM_CPU_PREP
+
+The mainline Tegra DRM driver has no GEM_CPU_PREP ioctl. The BO cache
+used the resulting -EINVAL as 'idle' and could hand out a BO that the
+GPU was still rendering to. Detect the missing ioctl once and report
+BOs as busy, so the cache allocates fresh ones instead.
+---
+ src/gallium/drivers/grate/drm/private.h |  3 +++
+ src/gallium/drivers/grate/drm/tegra.c   | 16 ++++++++++++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/src/gallium/drivers/grate/drm/private.h b/src/gallium/drivers/grate/drm/private.h
+index 2237ccd..6d2b827 100644
+--- a/src/gallium/drivers/grate/drm/private.h
++++ b/src/gallium/drivers/grate/drm/private.h
+@@ -132,6 +132,9 @@ struct drm_tegra {
+ 	bool close;
+ 	int fd;
+ 
++	/* the kernel has no GEM_CPU_PREP (mainline Tegra DRM) */
++	bool no_cpu_prep;
++
+ #ifndef NDEBUG
+ 	bool debug_bo;
+ 	bool debug_bo_back_guard;
+diff --git a/src/gallium/drivers/grate/drm/tegra.c b/src/gallium/drivers/grate/drm/tegra.c
+index 1fd336c..9641e85 100644
+--- a/src/gallium/drivers/grate/drm/tegra.c
++++ b/src/gallium/drivers/grate/drm/tegra.c
+@@ -27,6 +27,7 @@
+ #include <string.h>
+ #include <unistd.h>
+ 
++#include <stdio.h>
+ #include <xf86drm.h>
+ 
+ #include "private.h"
+@@ -965,6 +966,14 @@ int drm_tegra_bo_cpu_prep(struct drm_tegra_bo *bo,
+ 	if (!bo)
+ 		return -EINVAL;
+ 
++	/*
++	 * Without GEM_CPU_PREP there is no way to ask whether the GPU still
++	 * uses the BO, so report it as busy: the BO cache then allocates a
++	 * fresh BO instead of handing out one that may still be rendered to.
++	 */
++	if (bo->drm->no_cpu_prep)
++		return -EBUSY;
++
+ 	memset(&args, 0, sizeof(args));
+ 	args.flags = flags;
+ 	args.handle = bo->handle;
+@@ -972,6 +981,13 @@ int drm_tegra_bo_cpu_prep(struct drm_tegra_bo *bo,
+ 
+ 	ret = drmCommandWriteRead(bo->drm->fd, DRM_TEGRA_GEM_CPU_PREP, &args,
+ 				  sizeof(args));
++	if (ret == -EINVAL || ret == -ENOTTY || ret == -EOPNOTSUPP) {
++		/* the mainline kernel rejects the unknown ioctl number */
++		bo->drm->no_cpu_prep = true;
++		fprintf(stderr, "grate: kernel has no GEM_CPU_PREP, "
++				"BO reuse checks disabled\n");
++		return -EBUSY;
++	}
+ 	if (ret && ret != -EBUSY && ret != -ETIMEDOUT)
+ 		VDBG_BO(bo, "failed flags 0x%08X timeout_us %u err %d (%s)\n",
+ 			flags, timeout_us, ret, strerror(-ret));
+-- 
+2.43.0
+

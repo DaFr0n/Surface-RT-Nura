@@ -1,0 +1,18 @@
+#!/bin/sh
+# Run a program on the experimental grate GPU driver for Tegra 2/3
+# (Mesa 22.2 with the "grate" Gallium driver, installed beside the system
+# Mesa in /usr/lib/mesa-grate). The rest of the desktop is unaffected.
+#
+#   grate-run es2gears_x11
+#   grate-run kmscube            (from a text console)
+#   GRATE_DEBUG=1 grate-run ...  (print driver messages)
+p=/usr/lib/mesa-grate/lib
+export LD_LIBRARY_PATH="$p${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LIBGL_DRIVERS_PATH="$p/dri"
+export GBM_BACKENDS_PATH="$p/gbm"
+export MESA_SHADER_CACHE_DISABLE=true
+if [ -n "${GRATE_DEBUG:-}" ]; then
+	export LIBGL_DEBUG=verbose EGL_LOG_LEVEL=debug
+fi
+[ $# -gt 0 ] || { echo "usage: grate-run PROGRAM [ARGS...]" >&2; exit 2; }
+exec "$@"
