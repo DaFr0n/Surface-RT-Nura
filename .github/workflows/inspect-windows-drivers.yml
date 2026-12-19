@@ -55,5 +55,11 @@ jobs:
         run: |
           for f in $(find drv -iname 'nvawave.sys'); do
             echo "################ $f"
-            python3 scripts/research/find-wm8962-table.py "$f" | head -300
+            python3 scripts/research/find-wm8962-table.py "$f" | head -60 || true
           done
+
+      - name: Disassemble the audio driver for WM8962 GPIO writes
+        run: |
+          pip install --break-system-packages -q capstone pefile
+          f=$(find drv/Install -iname 'nvawave.sys' | head -1)
+          python3 scripts/research/find-wm8962-gpio-writes.py "$f"
