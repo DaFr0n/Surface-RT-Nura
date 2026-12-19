@@ -122,7 +122,8 @@ others, Nura/pmaports: see that project).
 **Licence of this repo:** the scripts, workflows, package files and docs
 are MIT ([LICENSE](LICENSE)). Patches keep the licence of the project they
 change: `patches/local/*` modify the Linux kernel and are GPL-2.0, and
-`packages/mesa-grate/*.patch` modify Mesa and are MIT. Nothing third-party
+`packages/mesa-grate/*.patch` modify Mesa and are under its licences (MIT
+and others). Nothing third-party
 is relicensed.
 
 **Base system**
