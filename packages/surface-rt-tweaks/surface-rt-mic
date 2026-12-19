@@ -1,0 +1,43 @@
+#!/bin/sh
+# Select the Surface RT capture input on the WM8962 codec.
+#   surface-rt-mic internal   built-in digital microphone (default)
+#   surface-rt-mic headset    microphone of a headset in the 3.5 mm jack
+#   surface-rt-mic status     show the relevant mixer settings
+# EXPERIMENTAL: the microphone wiring is inferred (see README).
+set -u
+
+card=$(awk '/WM8962/ { print $1; exit }' /proc/asound/cards)
+[ -n "$card" ] || { echo "surface-rt-mic: no WM8962 sound card" >&2; exit 1; }
+
+set_() { amixer -q -c "$card" cset name="$1" "$2" 2>/dev/null || echo "surface-rt-mic: cannot set '$1'" >&2; }
+
+case "${1:-internal}" in
+internal)
+	set_ 'Input Mode' Digital
+	set_ 'INPGAR IN3R Switch' off
+	set_ 'MIXINR IN3R Switch' off
+	set_ 'MIXINR PGA Switch' off
+	set_ 'Capture Switch' on,on
+	set_ 'Digital Capture Volume' 80%,80%
+	;;
+headset)
+	set_ 'Input Mode' Analog
+	set_ 'INPGAR IN3R Switch' on
+	set_ 'MIXINR PGA Switch' on
+	set_ 'Input Mixer Switch' on,on
+	set_ 'Capture Switch' on,on
+	set_ 'Capture Volume' 70%,70%
+	set_ 'Digital Capture Volume' 80%,80%
+	;;
+status)
+	for c in 'Input Mode' 'INPGAR IN3R Switch' 'MIXINR PGA Switch' \
+		'Capture Switch' 'Capture Volume' 'Digital Capture Volume'; do
+		printf '%s: ' "$c"
+		amixer -c "$card" cget name="$c" 2>/dev/null | awk -F= '/: values/ { print $2 }'
+	done
+	;;
+*)
+	echo "usage: surface-rt-mic [internal|headset|status]" >&2
+	exit 2
+	;;
+esac

@@ -16,7 +16,10 @@ extra patches.
 | DT LDO3 + LDO1 always on | Type Cover dead after suspend or re-attach | PR #12 |
 | DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | PR #12 |
 | `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth: device tree had it, driver wasn't built | not sent yet |
-| `surface-rt-tweaks` package | Wi-Fi power save off (mwifiex drops out after screen blank) | not sent yet |
+| DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | ours, `patches/local/` |
+| `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | ours |
+| `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | ours |
+| `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | ours |
 
 ## Getting an image
 
@@ -45,19 +48,46 @@ Change it with `passwd` after the first login.
 - `rtcwake -m mem -s 20` a few times; `cat /sys/power/suspend_stats/fail`
 - `dmesg | grep -iE 'cfi|btmrvl|mwifiex'`
 - `bluetoothctl show` lists a controller; pair something
+- Microphones: see below
+- XFCE: Windows key opens the menu; tapping a text field shows Onboard
 - Wi-Fi survives screen blank and suspend
 - Type Cover survives lid-close suspend and detach/re-attach
 
-## Still not working (needs driver work)
+## Microphones (experimental)
 
-- **Microphones**: WM8962 codec, the DT routes outputs only
-- **Camera**: Tegra30 VI/CSI and sensor drivers
-- **3D**: no Mesa driver for the Tegra 3 GPU beyond experimental grate work
-- **LP0 deep suspend** (libre-tegra #11), **keyboard in U-Boot**
+Windows' audio driver (`nvawave.inf`) registers the internal microphone as a
+*digital* microphone on the WM8962. The exact pins are not in any readable
+file, so the device tree uses the Wolfson reference wiring (DMICCLK on GPIO3,
+DMICDAT on GPIO5; headset mic on IN3R). To test:
+
+    surface-rt-mic status
+    arecord -D plughw:0 -f S16_LE -r 48000 -c 2 -d 5 /tmp/mic.wav && aplay /tmp/mic.wav
+    surface-rt-mic headset    # with a headset plugged in, then record again
+
+If the internal mic is silent, `dmesg | grep -i wm8962` and the output of
+`surface-rt-mic status` tell us which pin guess to change.
+
+## Still not working
+
+- **Cameras**: the Windows camera driver ships ISP tuning for OV9726 (1 MP,
+  720p, I2C address 0x10, matching the "cams at 0x10" note in the DT),
+  among other sensors. Linux has no OV9726 driver, and the kernel's Tegra
+  video driver has Tegra30 CSI but only Tegra20/Tegra210 VI. Needs a new
+  sensor driver plus Tegra30 VI support, written and tested on the device.
+- **3D**: no Mesa driver for the Tegra 3 GPU beyond the experimental grate work.
+- **LP0 deep suspend** (libre-tegra #11), **keyboard in U-Boot**: kernel and
+  U-Boot work.
+
+## Research helpers
+
+`inspect-windows-drivers` and `inspect-kernel` (Actions → Run workflow)
+print the relevant parts of the Windows RT driver package and of the
+packaged kernel to the job log. Nothing from them is stored in this repo.
 
 ## Layout
 
 - `scripts/fetch-patches.sh`: downloads the kernel patches into `patches/`
+- `patches/local/`: our own kernel patches, applied after the downloaded ones
 - `scripts/apply.sh PMAPORTS`: adds them to `linux-postmarketos-grate`,
   applies `config/*.fragment`, copies `packages/*` into pmaports
 - `.github/workflows/build-image.yml`: pmbootstrap build and image export
