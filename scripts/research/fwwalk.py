@@ -25,6 +25,7 @@ def walk(b, off, cmds):
 END = set()
 def main():
     global END
+    if sys.argv[1] in ('walk',): END = {4}
     mode, f = sys.argv[1], sys.argv[2]
     b = open(f, 'rb').read()
     if mode == 'walk':
@@ -51,6 +52,15 @@ def main():
                           f'sha256 {hashlib.sha256(b[o:o+ln]).hexdigest()}')
                     o += ln; continue
             o += 4 if o % 4 == 0 else 1
+    elif mode == 'at':
+        o = int(sys.argv[3], 0)
+        END = {4}
+        ln, n, seen = walk(b, o, {1, 4})
+        c = b[o:o+ln]
+        last = struct.unpack_from('<4I', b, o + ln - 16) if ln >= 16 else None
+        print(f'chain @0x{o:x}: {ln} bytes, {n} records, cmds {seen}, last header {last}')
+        print(f'sha256 {hashlib.sha256(c).hexdigest()}')
+        i = c.find(b'$Id:'); print('version:', c[i:c.find(b'$', i + 1) + 1].decode() if i >= 0 else 'none')
     elif mode == 'carve':
         o, ln, out = int(sys.argv[3], 0), int(sys.argv[4], 0), sys.argv[5]
         open(out, 'wb').write(b[o:o+ln]); print(hashlib.sha256(b[o:o+ln]).hexdigest())
