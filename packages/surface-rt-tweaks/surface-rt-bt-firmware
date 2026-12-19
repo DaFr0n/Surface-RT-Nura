@@ -1,0 +1,69 @@
+#!/bin/sh
+# surface-rt-bt-firmware: install the Wi-Fi firmware that enables Bluetooth.
+#
+# The Surface RT's Marvell 88W8797 has Wi-Fi on SDIO and Bluetooth on a UART
+# (UART-C, per the ACPI tables). Bluetooth is started by the Wi-Fi firmware,
+# and Linux's mrvl/sd8797_uapsta.bin is the build for Bluetooth-over-SDIO
+# ("BT_SDIO"), so Bluetooth stays silent. The Windows RT Wi-Fi driver
+# (mwls97w8arm.sys) embeds the "BT_UART" build. Marvell's licence does not
+# allow us to ship it, so this script downloads Microsoft's driver package
+# from the Internet Archive, checks it, extracts the firmware on this device
+# and installs it where the kernel looks first:
+#   /lib/firmware/updates/mrvl/sd8797_uapsta.bin
+# "remove" deletes it again, so Linux's own firmware is used.
+#
+# Usage: sudo surface-rt-bt-firmware [install|remove|status]
+set -eu
+
+URL=https://archive.org/download/windows-rt-drivers/Extracted/Microsoft_Surface_RT_Drivers.zip
+MEMBER='Install/mwls97w8arm.inf_arm_79e8a7a06d99b647/mwls97w8arm.sys'
+SYS_SHA256=ac47a0927099cffac55d51dbc91da32f848481f04987a8de5027548245a87fde
+FW_OFFSET=722992
+FW_SIZE=434264
+FW_SHA256=97cc4df3d978db1485c3531c13749cc91d12eae7570c38edeabfd2dd9e6d8b74
+DEST=/lib/firmware/updates/mrvl/sd8797_uapsta.bin
+
+die() { echo "error: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+
+status() {
+	if [ -f "$DEST" ] && [ "$(sha256sum "$DEST" | cut -d' ' -f1)" = "$FW_SHA256" ]; then
+		echo "BT_UART firmware installed: $DEST"
+	else
+		echo "BT_UART firmware not installed (Linux's own Wi-Fi firmware is used)"
+	fi
+	dmesg 2>/dev/null | grep -o 'mwifiex.*FW download over.*' | tail -1 || true
+}
+
+case ${1:-install} in
+status) status; exit 0 ;;
+remove)
+	[ "$(id -u)" = 0 ] || die "run it with sudo"
+	rm -f "$DEST"; rmdir -p "$(dirname "$DEST")" 2>/dev/null || true
+	echo "Removed. Power the Surface off and on again to load Linux's firmware."
+	exit 0 ;;
+install) ;;
+*) die "usage: surface-rt-bt-firmware [install|remove|status]" ;;
+esac
+
+[ "$(id -u)" = 0 ] || die "run it with sudo"
+for c in wget unzip sha256sum head tail; do command -v $c >/dev/null || die "missing $c"; done
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+say "Downloading the Surface RT Windows driver package (21 MB) from the Internet Archive"
+wget -q -O "$tmp/drv.zip" "$URL" || die "download failed (is Wi-Fi up?)"
+say "Extracting the Windows Wi-Fi driver"
+unzip -q -o "$tmp/drv.zip" "$MEMBER" -d "$tmp" || die "driver not found in the package"
+sys=$tmp/$MEMBER
+[ "$(sha256sum "$sys" | cut -d' ' -f1)" = "$SYS_SHA256" ] || die "the driver file is not the expected version"
+say "Extracting the BT_UART firmware"
+tail -c +$((FW_OFFSET + 1)) "$sys" | head -c "$FW_SIZE" > "$tmp/fw.bin"
+[ "$(sha256sum "$tmp/fw.bin" | cut -d' ' -f1)" = "$FW_SHA256" ] || die "extracted firmware has the wrong checksum"
+grep -aq 'BT_UART' "$tmp/fw.bin" || die "extracted firmware is not the BT_UART build"
+install -Dm644 "$tmp/fw.bin" "$DEST"
+say "Installed $DEST"
+echo
+echo "Now power the Surface OFF completely and switch it on again (a restart"
+echo "may keep the old firmware running in the chip). Then check Bluetooth"
+echo "with:  sudo btattach -B /dev/ttyTHS1 -P h4 -S 115200"
+echo "To undo:  sudo surface-rt-bt-firmware remove"

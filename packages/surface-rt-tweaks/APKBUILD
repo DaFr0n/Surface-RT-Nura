@@ -6,7 +6,7 @@ url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
+depends="alsa-utils unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override
@@ -16,6 +16,7 @@ source="
 	surface-rt-mic
 	surface-rt-diag
 	surface-rt-install-emmc
+	surface-rt-bt-firmware
 	90-surface-rt-mic.rules
 	"
 
@@ -36,6 +37,8 @@ package() {
 		"$pkgdir"/usr/bin/surface-rt-diag
 	install -Dm755 "$srcdir"/surface-rt-install-emmc \
 		"$pkgdir"/usr/bin/surface-rt-install-emmc
+	install -Dm755 "$srcdir"/surface-rt-bt-firmware \
+		"$pkgdir"/usr/bin/surface-rt-bt-firmware
 	install -Dm644 "$srcdir"/90-surface-rt-mic.rules \
 		"$pkgdir"/usr/lib/udev/rules.d/90-surface-rt-mic.rules
 }
