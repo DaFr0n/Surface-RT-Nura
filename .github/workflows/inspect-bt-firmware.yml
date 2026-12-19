@@ -37,6 +37,10 @@ jobs:
       - name: Find the embedded image in the Windows driver
         run: |
           python3 scripts/research/fwwalk.py find win/mwls97w8arm.sys 100000
+          echo "--- chain starting with the same first record as the Linux image"
+          off=$(python3 -c "b=open('win/mwls97w8arm.sys','rb').read(); l=open('linux-sd8797.bin','rb').read(); print(b.find(l[:48]))")
+          echo "first 48 bytes of the Linux image found at file offset $off"
+          python3 scripts/research/fwwalk.py at win/mwls97w8arm.sys $off
           echo "--- version strings"
           grep -abo '\$Id: w8797[^$]*\$' win/mwls97w8arm.sys
           echo "--- PE sections"
