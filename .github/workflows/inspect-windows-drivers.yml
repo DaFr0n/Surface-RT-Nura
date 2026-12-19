@@ -1,0 +1,64 @@
+name: Inspect Windows RT drivers
+
+# Research helper: downloads the Surface RT Windows driver package from the
+# Internet Archive and prints the lines relevant to audio and camera
+# bring-up to the log. Nothing from the package is stored in the repo.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download and unpack
+        run: |
+          curl -fsSL --retry 3 -o drv.zip \
+            https://archive.org/download/windows-rt-drivers/Extracted/Microsoft_Surface_RT_Drivers.zip
+          mkdir drv && cd drv && unzip -q ../drv.zip
+          # INF files are often UTF-16
+          find . -iname '*.inf' | while read -r f; do
+            if file "$f" | grep -q 'UTF-16'; then
+              iconv -f UTF-16 -t UTF-8 "$f" > "$f.txt"
+            else
+              cp "$f" "$f.txt"
+            fi
+          done
+
+      - name: Driver packages
+        working-directory: drv
+        run: find . -maxdepth 2 -type d | sort
+
+      - name: Camera-related INF lines
+        working-directory: drv
+        run: |
+          grep -ilE 'camera|webcam|image|sensor|avstream' $(find . -name '*.inf.txt') | sort -u
+          for f in $(grep -ilE 'camera|webcam' $(find . -name '*.inf.txt')); do
+            echo "===== $f"
+            grep -vE '^\s*;|^\s*$' "$f" | grep -iE 'camera|sensor|ov[0-9]|mt9|ar0|imx|s5k|aptina|omni|i2c|reg|hw|addr|desc|%.*=' | head -80
+          done
+
+      - name: Audio INF (nvawave/nvatopo) relevant lines
+        working-directory: drv
+        run: |
+          for f in $(find . -iname 'nvawave.inf.txt' -o -iname 'nvatopo.inf.txt' | sort -u | head -2); do
+            echo "===== $f"
+            grep -vE '^\s*;|^\s*$' "$f" | grep -iE 'mic|in[0-9]|dmic|bias|wm89|codec|route|jack|hp|spk|AddReg|HKR' | head -120
+          done
+
+      - name: Audio driver strings
+        working-directory: drv
+        run: |
+          f=$(find . -iname 'nvawave.sys' | head -1); echo "===== $f"
+          strings -n 5 "$f" | grep -iE 'mic|in[1-4][lr]|in[1-4]|dmic|bias|wm89|8962|jack|headset|route|mixer' | sort -u | head -200
+          strings -n 4 -e l "$f" | grep -iE 'mic|in[1-4][lr]|dmic|bias|wm89|8962|jack|headset|route' | sort -u | head -200
+
+      - name: Camera driver strings
+        working-directory: drv
+        run: |
+          for f in $(grep -ilE 'camera|webcam' $(find . -name '*.inf.txt') | xargs -n1 dirname | sort -u); do
+            for b in $(find "$f" -iname '*.sys' -o -iname '*.dll' | head -6); do
+              echo "===== $b"
+              { strings -n 5 "$b"; strings -n 5 -e l "$b"; } | grep -iE 'ov[0-9]{4}|mt9[a-z][0-9]+|ar0[0-9]+|imx[0-9]+|s5k|hm[0-9]{4}|aptina|omnivision|sony|samsung|sensor|i2c|0x10|0x36|0x3c|0x48|csi|mipi' | sort -u | head -80
+            done
+          done
