@@ -1,0 +1,83 @@
+#!/bin/sh
+# surface-rt-update: install the newest Surface RT packages built by
+# github.com/DaFr0n/Surface-RT-Nura (kernel with all patches, mesa-grate,
+# surface-rt-tweaks), from the latest "packages-<commit>" release.
+#
+#   sudo surface-rt-update          download, verify, install, then reboot
+#   sudo surface-rt-update --check  only show installed vs. newest versions
+#
+# Every file is checked against the release's SHA256SUMS before anything is
+# installed. Nura's own packages are left alone; run `sudo apk upgrade`
+# separately for those.
+set -eu
+
+REPO=${SURFACE_RT_REPO:-DaFr0n/Surface-RT-Nura}
+BASE=https://github.com/$REPO/releases/latest/download
+CHECK=0
+[ "${1:-}" = --check ] && CHECK=1
+
+die() { echo "error: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+
+[ "$CHECK" = 1 ] || [ "$(id -u)" = 0 ] || die "run it with sudo"
+command -v wget >/dev/null || die "wget is missing"
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+say "Looking up the newest packages from $REPO"
+wget -q -O "$tmp/SHA256SUMS" "$BASE/SHA256SUMS" ||
+	die "could not download $BASE/SHA256SUMS (is Wi-Fi up? is there a release yet?)"
+files=$(awk 'NF == 2 { print $2 }' "$tmp/SHA256SUMS")
+[ -n "$files" ] || die "SHA256SUMS lists no packages"
+
+echo
+printf '%-28s %-34s %s\n' PACKAGE INSTALLED NEWEST
+for f in $files; do
+	# name-version-rN.apk -> name and version
+	nv=${f%.apk}
+	name=$(echo "$nv" | sed -E 's/-[0-9][^-]*-r[0-9]+$//')
+	new=${nv#"$name"-}
+	cur=$(apk info -e "$name" >/dev/null 2>&1 && apk info "$name" 2>/dev/null |
+		sed -n "1s/^$name-\([^ ]*\) .*/\1/p" || true)
+	printf '%-28s %-34s %s\n' "$name" "${cur:-(not installed)}" "$new"
+done
+echo
+[ "$CHECK" = 1 ] && exit 0
+
+say "Downloading"
+for f in $files; do
+	wget -q -O "$tmp/$f" "$BASE/$f" || die "could not download $f"
+done
+say "Verifying checksums"
+(cd "$tmp" && sha256sum -c SHA256SUMS) || die "checksum mismatch, nothing was installed"
+
+# Files installed by hand during testing that a package now owns: apk
+# refuses to overwrite files that no package owns, so move them aside.
+for p in /usr/share/alsa/ucm2/Tegra/wm8962/Microsoft-Surface-RT.conf \
+	/usr/share/alsa/ucm2/Tegra/wm8962/Microsoft-Surface-RT-HiFi.conf \
+	"/usr/share/alsa/ucm2/conf.d/tegra/Microsoft Surface RT WM8962.conf" \
+	/usr/share/alsa/ucm2/conf.d/tegra/Microsoft-SurfacewithWindowsRT-PV.conf; do
+	[ -e "$p" ] || [ -L "$p" ] || continue
+	if ! apk info --who-owns "$p" 2>/dev/null | grep -q 'owned by'; then
+		say "Removing hand-installed $p"
+		rm -f "$p"
+	fi
+done
+
+say "Installing"
+# shellcheck disable=SC2086
+(cd "$tmp" && apk add --allow-untrusted $files)
+
+echo
+say "Installed:"
+for f in $files; do
+	nv=${f%.apk}; name=$(echo "$nv" | sed -E 's/-[0-9][^-]*-r[0-9]+$//')
+	apk info "$name" 2>/dev/null | head -1
+done
+if [ ! -f /lib/firmware/updates/mrvl/sd8797_uapsta.bin ]; then
+	echo
+	echo "Bluetooth needs the Wi-Fi firmware from the Windows driver once:"
+	echo "  sudo surface-rt-bt-firmware install"
+fi
+echo
+echo "Reboot to use the new kernel:  sudo reboot"

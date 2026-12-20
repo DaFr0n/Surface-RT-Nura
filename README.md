@@ -39,6 +39,19 @@ its sha256 and the patches used.
 Default login: user `user`, password `147147` (or what you entered).
 Change it with `passwd` after the first login.
 
+## Updating an installed Surface
+
+Every successful build publishes its packages as the latest GitHub release.
+On the Surface:
+
+    wget -qO /tmp/surface-rt-update https://raw.githubusercontent.com/DaFr0n/Surface-RT-Nura/main/tools/surface-rt-update
+    sudo sh /tmp/surface-rt-update          # --check only compares versions
+    sudo reboot
+
+It downloads the kernel (with all patches), `mesa-grate` and
+`surface-rt-tweaks`, verifies each against the release's SHA256SUMS and
+installs them. Nura's own packages update as usual with `sudo apk upgrade`.
+
 ## Installing
 
 **Full step-by-step guide: [INSTALL.md](INSTALL.md)** (jailbreak, flashing,
