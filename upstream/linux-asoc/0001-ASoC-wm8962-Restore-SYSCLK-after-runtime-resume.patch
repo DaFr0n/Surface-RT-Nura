@@ -1,0 +1,88 @@
+From f9df7c6ba59fd2deb5bddb4840640a1119faf44d Mon Sep 17 00:00:00 2001
+From: YOUR NAME <you@example.com>
+Date: Sun, 20 Dec 2026 20:55:00 +0000
+Subject: [PATCH] ASoC: wm8962: Restore SYSCLK after runtime resume
+
+wm8962_runtime_resume() clears SYSCLK_ENA with regmap_write_bits()
+before regcache_sync(), so that registers can be written safely while
+the device may be declocked. regmap_write_bits() also updates the
+cache, so a SYSCLK_ENA that DAPM had set is lost: regcache_sync()
+restores CLOCKING2 with the bit clear.
+
+When microphone detection is enabled, wm8962_mic_detect()
+force-enables the "SYSCLK" DAPM supply. DAPM sets SYSCLK_ENA once and
+then considers the supply powered, so after the first runtime
+suspend/resume the codec runs without SYSCLK while the DAPM debugfs
+still reports "SYSCLK: On (forced)". Every stream start then logs "DC
+servo timed out", playback is silent and captures are all zeros.
+
+Remember SYSCLK_ENA from the cache before the reset and set it again
+once the registers have been restored.
+
+Seen on the Microsoft Surface RT (Tegra30, tegra_wm8962 with mic
+detection, digital microphones). During capture CLOCKING2 (R8) reads
+0x09c7, i.e. SYSCLK_ENA clear, after the codec had been runtime
+suspended once. Setting SYSCLK_ENA by hand over I2C in the middle of a
+capture takes the recording from all zeros to normal levels (peaks of
+about 9200), and does the same for playback.
+
+This may also be what was behind "ASoC: wm8962: Don't disable SYSCLK
+if it's enabled via DAPM" from the Librem 5 series in January, where
+the question was what keeps SYSCLK on before the bias level reaches ON:
+here it is mic detection.
+
+The problem was investigated and the fix and this changelog were
+written with the help of an AI coding assistant (Claude, model
+claude-opus-5-5, Anthropic), during a session in which it proposed the
+register, DAPM and runtime PM dumps taken on the device, traced the
+cause to wm8962_runtime_resume() and wrote the patch. I reviewed it and
+tested it on a Surface RT: playback and capture work after runtime
+suspend/resume and the DC servo timeouts are gone.
+
+Fixes: 9c24b1672283 ("ASoC: wm8962: Restore device state after reset in runtime resume")
+---
+ sound/soc/codecs/wm8962.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/sound/soc/codecs/wm8962.c b/sound/soc/codecs/wm8962.c
+index a486868..e2fab84 100644
+--- a/sound/soc/codecs/wm8962.c
++++ b/sound/soc/codecs/wm8962.c
+@@ -3918,6 +3918,7 @@ static void wm8962_i2c_remove(struct i2c_client *client)
+ static int wm8962_runtime_resume(struct device *dev)
+ {
+ 	struct wm8962_priv *wm8962 = dev_get_drvdata(dev);
++	unsigned int clocking2 = 0;
+ 	int ret;
+ 
+ 	ret = clk_prepare_enable(wm8962->pdata.mclk);
+@@ -3935,6 +3936,15 @@ static int wm8962_runtime_resume(struct device *dev)
+ 
+ 	regcache_cache_only(wm8962->regmap, false);
+ 
++	/*
++	 * DAPM may have enabled SYSCLK while we were suspended, for example
++	 * when microphone detection forces the "SYSCLK" supply on. Clearing
++	 * SYSCLK_ENA below also clears it in the cache, so remember it and
++	 * turn SYSCLK back on once the registers are restored. Otherwise the
++	 * codec runs without SYSCLK while DAPM believes it is on.
++	 */
++	regmap_read(wm8962->regmap, WM8962_CLOCKING2, &clocking2);
++
+ 	wm8962_reset(wm8962);
+ 
+ 	regcache_mark_dirty(wm8962->regmap);
+@@ -3958,6 +3968,10 @@ static int wm8962_runtime_resume(struct device *dev)
+ 	if (ret)
+ 		goto cache_sync_err;
+ 
++	if (clocking2 & WM8962_SYSCLK_ENA)
++		regmap_update_bits(wm8962->regmap, WM8962_CLOCKING2,
++				   WM8962_SYSCLK_ENA, WM8962_SYSCLK_ENA);
++
+ 	regmap_update_bits(wm8962->regmap, WM8962_ANTI_POP,
+ 			   WM8962_STARTUP_BIAS_ENA | WM8962_VMID_BUF_ENA,
+ 			   WM8962_STARTUP_BIAS_ENA | WM8962_VMID_BUF_ENA);
+-- 
+2.43.0
+
