@@ -1,0 +1,26 @@
+# Bluetooth on the Microsoft Surface RT.
+#
+# The Marvell 88W8797's Bluetooth core is on UART-C (/dev/ttyTHS1) and is
+# started by the Wi-Fi firmware, so it only exists with the "BT_UART"
+# firmware that `surface-rt-bt-firmware install` puts in place. It speaks
+# plain H4 at 3,000,000 baud with RTS/CTS flow control (found on a device;
+# the 115200 in the ACPI tables is only the Windows driver's starting rate).
+[Unit]
+Description=Surface RT Bluetooth (Marvell 88W8797 on UART-C)
+ConditionPathExists=/lib/firmware/updates/mrvl/sd8797_uapsta.bin
+ConditionPathExists=/dev/ttyTHS1
+Before=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+# Wait until the Wi-Fi driver has loaded the firmware (it brings up the
+# Bluetooth core), at most 60 s.
+ExecStartPre=/usr/libexec/surface-rt-bluetooth wait
+ExecStart=/usr/bin/btattach -B /dev/ttyTHS1 -P h4 -S 3000000
+ExecStartPost=/usr/libexec/surface-rt-bluetooth first-unblock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,12 +1,12 @@
 pkgname=surface-rt-tweaks
-pkgver=7
+pkgver=8
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
+depends="alsa-utils bluez unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override
@@ -17,6 +17,8 @@ source="
 	surface-rt-diag
 	surface-rt-install-emmc
 	surface-rt-bt-firmware
+	surface-rt-bluetooth
+	surface-rt-bluetooth.service
 	90-surface-rt-mic.rules
 	"
 
@@ -39,6 +41,14 @@ package() {
 		"$pkgdir"/usr/bin/surface-rt-install-emmc
 	install -Dm755 "$srcdir"/surface-rt-bt-firmware \
 		"$pkgdir"/usr/bin/surface-rt-bt-firmware
+	install -Dm755 "$srcdir"/surface-rt-bluetooth \
+		"$pkgdir"/usr/libexec/surface-rt-bluetooth
+	install -Dm644 "$srcdir"/surface-rt-bluetooth.service \
+		"$pkgdir"/usr/lib/systemd/system/surface-rt-bluetooth.service
+	# enabled by default; it does nothing until the BT_UART firmware exists
+	install -d "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
+	ln -s ../surface-rt-bluetooth.service \
+		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/surface-rt-bluetooth.service
 	install -Dm644 "$srcdir"/90-surface-rt-mic.rules \
 		"$pkgdir"/usr/lib/udev/rules.d/90-surface-rt-mic.rules
 }
