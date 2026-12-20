@@ -32,6 +32,7 @@ files=$(awk 'NF == 2 { print $2 }' "$tmp/SHA256SUMS")
 
 echo
 printf '%-28s %-34s %s\n' PACKAGE INSTALLED NEWEST
+outdated=0
 for f in $files; do
 	# name-version-rN.apk -> name and version
 	nv=${f%.apk}
@@ -40,9 +41,14 @@ for f in $files; do
 	cur=$(apk info -e "$name" >/dev/null 2>&1 && apk info "$name" 2>/dev/null |
 		sed -n "1s/^$name-\([^ ]*\) .*/\1/p" || true)
 	printf '%-28s %-34s %s\n' "$name" "${cur:-(not installed)}" "$new"
+	[ "$cur" = "$new" ] || outdated=1
 done
 echo
 [ "$CHECK" = 1 ] && exit 0
+if [ "$outdated" = 0 ] && [ "${FORCE:-0}" != 1 ]; then
+	echo "Already up to date. (FORCE=1 reinstalls anyway.)"
+	exit 0
+fi
 
 say "Downloading"
 for f in $files; do
