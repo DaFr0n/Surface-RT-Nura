@@ -108,24 +108,35 @@ How it works, and why the step is needed:
   `surface-rt-bluetooth.service` runs `btattach` at boot when the firmware
   is installed and unblocks rfkill the first time.
 
-## GPU acceleration (experimental, opt-in)
+## GPU (3D): demo only, not usable for apps
 
 The image includes `mesa-grate`: Mesa 22.2 with the grate driver for the
-Tegra 3 GPU, installed in `/usr/lib/mesa-grate` beside the normal Mesa, so
-the desktop keeps working if the driver misbehaves. The packaged kernel
-already has what it needs (grate host1x, `CONFIG_DRM_TEGRA_STAGING`).
+Tegra 3 GPU, installed in `/usr/lib/mesa-grate` beside the normal Mesa and
+used only by programs started with `grate-run`. The desktop renders in
+software (plus 2D acceleration from `xf86-video-opentegra`), which is the
+right default.
 
-    grate-run es2gears_x11          # in the desktop
-    grate-run kmscube               # from a text console (Ctrl+Alt+F2)
-    GRATE_DEBUG=1 grate-run eglinfo # see which driver loaded
+Tested on a device: the driver loads, renders correctly on screen and is
+fast for **untextured** drawing (es2gears ~45 FPS; glmark2 `build` 171 FPS
+full screen against 16 FPS in software). But the grate Mesa driver is a
+proof of concept on every branch (2020-2022): the fragment-shader compiler
+only handles `MOV` ("output this colour"), there is no texture support
+(`set_sampler_views` is a stub, no sampler views, `// TODO: TEX`), and
+fences/flush are stubs. Anything that uses textures or per-pixel maths
+(browsers, video, games, glmark2 `texture`) crashes or can't run.
+Making it usable means writing the Tegra 3 fragment compiler and texture
+support. The hardware registers are already documented in `tgr_3d.xml.h`.
 
-Expect OpenGL ES 2 only, missing features and possible GPU hangs; desktop
-OpenGL programs fall back to software. Our fixes: building with Python 3.12+
-and not reusing buffers the GPU may still use (the mainline kernel lacks the
-`GEM_CPU_PREP` call grate relied on).
+    DISPLAY=:0 grate-run es2gears_x11   # demo that works
+    GRATE_DEBUG=1 grate-run eglinfo      # see which driver loaded
+
+Our fixes to it: building with Python 3.12+, and not reusing buffers the
+GPU may still use (the mainline kernel lacks the `GEM_CPU_PREP` call grate
+relied on). That second fix costs speed.
 
 ## Still not working
 
+- **3D acceleration for apps**: see GPU above.
 - **Cameras**: the Windows camera driver ships ISP tuning for OV9726 (1 MP,
   720p, I2C address 0x10, matching the "cams at 0x10" note in the DT),
   among other sensors. Linux has no OV9726 driver, and the kernel's Tegra
