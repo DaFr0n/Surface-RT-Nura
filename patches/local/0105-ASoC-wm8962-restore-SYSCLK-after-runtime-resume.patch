@@ -1,0 +1,58 @@
+From: Surface-RT-Nura <noreply@github.com>
+Subject: [PATCH] ASoC: wm8962: Restore SYSCLK after runtime resume
+
+wm8962_runtime_resume() clears SYSCLK_ENA with regmap_write_bits() before
+regcache_sync(), so that registers can be written safely while the device
+may be declocked. regmap_write_bits() also updates the cache, so a
+SYSCLK_ENA that DAPM had set is lost: regcache_sync() restores it as 0.
+
+With microphone detection enabled, wm8962_mic_detect() force-enables the
+"SYSCLK" DAPM supply. DAPM sets SYSCLK_ENA once and never again, so after
+the first runtime suspend/resume the codec runs without SYSCLK while DAPM
+reports "SYSCLK: On (forced)": "DC servo timed out", no playback and
+captures of pure zeros.
+
+Remember SYSCLK_ENA from the cache before the reset and set it again after
+the registers have been restored.
+
+Seen on the Microsoft Surface RT (tegra_wm8962): R8 reads 0x09c7 during
+capture, and setting SYSCLK_ENA by hand brings the digital microphones
+from silence to normal levels.
+---
+--- a/sound/soc/codecs/wm8962.c
++++ b/sound/soc/codecs/wm8962.c
+@@ -3918,6 +3918,7 @@
+ static int wm8962_runtime_resume(struct device *dev)
+ {
+ 	struct wm8962_priv *wm8962 = dev_get_drvdata(dev);
++	unsigned int clocking2 = 0;
+ 	int ret;
+ 
+ 	ret = clk_prepare_enable(wm8962->pdata.mclk);
+@@ -3935,6 +3936,15 @@
+ 
+ 	regcache_cache_only(wm8962->regmap, false);
+ 
++	/*
++	 * DAPM may have enabled SYSCLK while we were suspended, for example
++	 * when microphone detection forces the "SYSCLK" supply on. Clearing
++	 * SYSCLK_ENA below also clears it in the cache, so remember it and
++	 * turn SYSCLK back on once the registers are restored. Otherwise the
++	 * codec runs without SYSCLK while DAPM believes it is on.
++	 */
++	regmap_read(wm8962->regmap, WM8962_CLOCKING2, &clocking2);
++
+ 	wm8962_reset(wm8962);
+ 
+ 	regcache_mark_dirty(wm8962->regmap);
+@@ -3958,6 +3968,10 @@
+ 	if (ret)
+ 		goto cache_sync_err;
+ 
++	if (clocking2 & WM8962_SYSCLK_ENA)
++		regmap_update_bits(wm8962->regmap, WM8962_CLOCKING2,
++				   WM8962_SYSCLK_ENA, WM8962_SYSCLK_ENA);
++
+ 	regmap_update_bits(wm8962->regmap, WM8962_ANTI_POP,
+ 			   WM8962_STARTUP_BIAS_ENA | WM8962_VMID_BUF_ENA,
+ 			   WM8962_STARTUP_BIAS_ENA | WM8962_VMID_BUF_ENA);
