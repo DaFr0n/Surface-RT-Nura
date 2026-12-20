@@ -16,7 +16,8 @@ extra patches.
 | DT LDO3 + LDO1 always on | Type Cover dead after suspend or re-attach | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
 | DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
 | `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth over SDIO driver. **Not the fix**: on the Surface RT, Bluetooth is on UART-C (see Bluetooth below) | this repo |
-| `surface-rt-tweaks`: `surface-rt-bt-firmware` | extracts the Wi-Fi firmware that starts Bluetooth on the UART from Microsoft's driver, on your device | this repo; firmware © Marvell, not redistributed |
+| `surface-rt-tweaks`: `surface-rt-bt-firmware` + `surface-rt-bluetooth.service` | Bluetooth: extracts the BT_UART Wi-Fi firmware from Microsoft's driver on your device, then attaches the UART controller at boot | this repo; firmware © Marvell, not redistributed |
+| `0102-wifi-mwifiex-fall-back-to-legacy-scan-without-SCAN_EXT.patch` | Wi-Fi keeps working with that older firmware | this repo, tested on a device; not sent upstream yet |
 | DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | this repo, `patches/local/` (see [Sources](#sources-and-credits)) |
 | `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | this repo; workaround from the [Nura wiki](https://wiki.nura.eco/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)) |
 | `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | this repo |
@@ -78,24 +79,32 @@ DMICDAT on GPIO5; headset mic on IN3R). To test:
 If the internal mic is silent, `dmesg | grep -i wm8962` and the output of
 `surface-rt-mic status` tell us which pin guess to change.
 
-## Bluetooth (in progress)
+## Bluetooth (works, one setup step)
 
-Found on a real device:
+Tested on a device: Marvell controller, Bluetooth 4.0, scanning works.
 
-- The ACPI tables put Bluetooth on **UART-C** (`\_SB.UAR3`, HID `NVDAF000`,
-  115200 baud, H4), with GPIO PD1 and a wake interrupt on PU6. It is not on
-  SDIO: the card only has SDIO function 1 (Wi-Fi). The Windows driver is
-  Marvell's `mbtu97w8arm` ("UART_H4") and loads no firmware of its own.
-- Bluetooth is started by the Wi-Fi firmware. Linux's
-  `mrvl/sd8797_uapsta.bin` is the `BT_SDIO` build (14.68.29.p59), so the
-  Bluetooth core never answers on the UART. The Windows Wi-Fi driver
-  `mwls97w8arm.sys` embeds the `BT_UART` build (14.62.17.p215) at offset
-  722992, 434264 bytes (sha256 `97cc4df3…`).
-- Marvell's licence doesn't allow redistributing it, so
-  `sudo surface-rt-bt-firmware` downloads Microsoft's package from the
-  Internet Archive and extracts it on your own device into
-  `/lib/firmware/updates/mrvl/` (`remove` undoes it). Power off fully, switch
-  on, then test with `sudo btattach -B /dev/ttyTHS1 -P h4 -S 115200`.
+    sudo surface-rt-bt-firmware install     # then power off and on again
+
+How it works, and why the step is needed:
+
+- The ACPI tables put Bluetooth on **UART-C** (`\_SB.UAR3`, HID `NVDAF000`)
+  with GPIO PD1 and a wake interrupt on PU6, not on SDIO (the card only has
+  SDIO function 1). The Windows driver is Marvell's `mbtu97w8arm`
+  ("UART_H4") and loads no firmware of its own.
+- The Bluetooth core is started by the **Wi-Fi firmware**. Linux's
+  `mrvl/sd8797_uapsta.bin` is the `BT_SDIO` build (14.68.29.p59), so
+  Bluetooth stays silent. The Windows Wi-Fi driver `mwls97w8arm.sys` embeds
+  the `BT_UART` build (14.62.17.p215) at offset 722992, 434264 bytes
+  (sha256 `97cc4df3…`). Marvell's licence doesn't allow redistributing it,
+  so `surface-rt-bt-firmware` downloads Microsoft's package from the
+  Internet Archive and extracts it on your device into
+  `/lib/firmware/updates/mrvl/` (`remove` undoes it).
+- That older firmware lacks the extended scan command, so patch 0102 makes
+  mwifiex fall back to the classic scan; Wi-Fi works with either firmware.
+- The controller answers plain **H4 at 3,000,000 baud with RTS/CTS** (the
+  115200 in ACPI is not used); PD1 doesn't matter.
+  `surface-rt-bluetooth.service` runs `btattach` at boot when the firmware
+  is installed and unblocks rfkill the first time.
 
 ## GPU acceleration (experimental, opt-in)
 

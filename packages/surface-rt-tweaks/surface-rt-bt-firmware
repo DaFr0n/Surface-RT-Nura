@@ -40,6 +40,7 @@ status) status; exit 0 ;;
 remove)
 	[ "$(id -u)" = 0 ] || die "run it with sudo"
 	rm -f "$DEST"; rmdir -p "$(dirname "$DEST")" 2>/dev/null || true
+	systemctl stop surface-rt-bluetooth.service 2>/dev/null || true
 	echo "Removed. Power the Surface off and on again to load Linux's firmware."
 	exit 0 ;;
 install) ;;
@@ -64,6 +65,6 @@ install -Dm644 "$tmp/fw.bin" "$DEST"
 say "Installed $DEST"
 echo
 echo "Now power the Surface OFF completely and switch it on again (a restart"
-echo "may keep the old firmware running in the chip). Then check Bluetooth"
-echo "with:  sudo btattach -B /dev/ttyTHS1 -P h4 -S 115200"
+echo "may keep the old firmware running in the chip). Bluetooth then starts by"
+echo "itself (surface-rt-bluetooth.service); check with:  bluetoothctl show"
 echo "To undo:  sudo surface-rt-bt-firmware remove"
