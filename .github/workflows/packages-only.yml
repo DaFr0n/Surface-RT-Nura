@@ -1,12 +1,20 @@
-name: Packages only (from an image build)
+name: Publish packages (from an image build)
 
 # Takes the artifact of a finished "Build Surface RT image" run, lists what
 # it contains, and uploads just the .apk packages as a small artifact, so
 # an installed Surface can be updated without downloading the whole image:
 #   sudo apk add --allow-untrusted *.apk
 # Leave run_id empty for the newest successful image build.
+#
+# It also publishes them as a GitHub release "packages-<commit>", marked as
+# the latest, with a SHA256SUMS list, so a Surface can update itself with
+#   sudo surface-rt-update
+# (no GitHub login needed). Runs by itself after every successful build.
 
 on:
+  workflow_run:
+    workflows: ["Build Surface RT image"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       run_id:
@@ -16,26 +24,29 @@ on:
 
 permissions:
   actions: read
-  contents: read
+  contents: write
 
 jobs:
   packages:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     steps:
       - name: Pick the image build
         id: pick
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
         run: |
           if [ -z "$RUN_ID" ]; then
             RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-image.yml/runs?status=success&per_page=1" \
               --jq '.workflow_runs[0].id')
           fi
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.head_sha[0:7]')
+          full=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.head_sha')
+          sha=${full:0:7}
           echo "Using run $RUN_ID (commit $sha)"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4
         with:
@@ -58,3 +69,21 @@ jobs:
         with:
           name: surface-rt-packages-${{ steps.pick.outputs.sha }}
           path: out/
+
+      - name: Publish as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.pick.outputs.sha }}
+          FULL: ${{ steps.pick.outputs.full }}
+          RUN_ID: ${{ steps.pick.outputs.run_id }}
+        run: |
+          tag="packages-$SHA"
+          notes="Packages from image build run $RUN_ID (commit $SHA).
+
+          On a Surface running Nura: \`sudo surface-rt-update\`
+          (or see tools/surface-rt-update in the repo).
+
+          $(cat out/SHA256SUMS)"
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" -y --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$FULL" \
+            --title "Surface RT packages $SHA" --notes "$notes" --latest out/*
