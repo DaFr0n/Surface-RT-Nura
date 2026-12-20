@@ -1,12 +1,12 @@
 pkgname=surface-rt-tweaks
-pkgver=9
+pkgver=10
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils bluez unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
+depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override
@@ -22,6 +22,7 @@ source="
 	90-surface-rt-mic.rules
 	Microsoft-Surface-RT.conf
 	Microsoft-Surface-RT-HiFi.conf
+	surface-rt-resume-display
 	"
 
 package() {
@@ -53,6 +54,10 @@ package() {
 		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/surface-rt-bluetooth.service
 	install -Dm644 "$srcdir"/90-surface-rt-mic.rules \
 		"$pkgdir"/usr/lib/udev/rules.d/90-surface-rt-mic.rules
+
+	# brings the screen back after suspend (backlight + X output)
+	install -Dm755 "$srcdir"/surface-rt-resume-display \
+		"$pkgdir"/usr/lib/systemd/system-sleep/surface-rt-resume-display
 
 	# ALSA UCM profile: speaker/headphones, internal digital mic, headset mic
 	_ucm="$pkgdir"/usr/share/alsa/ucm2

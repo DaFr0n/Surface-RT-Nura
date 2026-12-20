@@ -1,0 +1,57 @@
+From: Surface-RT-Nura <noreply@github.com>
+Subject: [PATCH] wifi: mwifiex: use the wake IRQ trigger type from the
+ device tree
+
+mwifiex_probe_of() requests the "wifi_wake" interrupt with a hard-coded
+IRQF_TRIGGER_LOW, overriding the trigger type in the device tree. On the
+Microsoft Surface RT (SD8797) the wake line is active-high and idles low
+behind a pull-down, as its ACPI tables also describe. Armed as level-low
+during suspend, the interrupt fires immediately, calls pm_system_wakeup()
+and every suspend attempt aborts with -EBUSY ("Some devices failed to
+suspend, or early wake event detected"). With mwifiex unloaded the same
+device suspends fine.
+
+Take the trigger type from the device tree, and keep level-low when the
+device tree doesn't specify one, so existing boards behave as before.
+
+---
+--- a/drivers/net/wireless/marvell/mwifiex/main.c
++++ b/drivers/net/wireless/marvell/mwifiex/main.c
+@@ -5,6 +5,7 @@
+  * Copyright 2011-2020 NXP
+  */
+ 
++#include <linux/irq.h>
+ #include <linux/suspend.h>
+ #include <net/sock.h>
+ 
+@@ -1640,6 +1641,7 @@
+ static void mwifiex_probe_of(struct mwifiex_adapter *adapter)
+ {
+ 	int ret;
++	u32 trigger;
+ 	struct device *dev = adapter->dev;
+ 
+ 	if (!dev->of_node)
+@@ -1652,9 +1654,20 @@
+ 		goto err_exit;
+ 	}
+ 
++	/*
++	 * Use the trigger type from the device tree: the wake line is
++	 * active-high on some boards (Microsoft Surface RT), and forcing
++	 * level-low there makes the interrupt fire as soon as it is armed,
++	 * which aborts every system suspend. Keep level-low as the default
++	 * when the device tree doesn't specify one.
++	 */
++	trigger = irq_get_trigger_type(adapter->irq_wakeup);
++	if (!trigger)
++		trigger = IRQF_TRIGGER_LOW;
++
+ 	ret = devm_request_irq(dev, adapter->irq_wakeup,
+ 			       mwifiex_irq_wakeup_handler,
+-			       IRQF_TRIGGER_LOW | IRQF_NO_AUTOEN,
++			       trigger | IRQF_NO_AUTOEN,
+ 			       "wifi_wake", adapter);
+ 	if (ret) {
+ 		dev_err(dev, "Failed to request irq_wakeup %d (%d)\n",

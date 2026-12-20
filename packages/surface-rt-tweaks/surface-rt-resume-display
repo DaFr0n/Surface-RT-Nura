@@ -1,0 +1,43 @@
+#!/bin/sh
+# systemd-sleep hook: bring the Surface RT screen back after resume.
+#
+# Seen on a device: after s2idle the system resumes but the screen stays
+# dark. The backlight is left powered down (bl_power 4) and X keeps the
+# LVDS output switched off. Switching both back on restores the picture.
+#
+# Called by systemd-sleep as: $0 pre|post suspend|hibernate|hybrid-sleep|...
+[ "${1:-}" = post ] || exit 0
+
+restore() {
+	sleep 1
+
+	# Backlight: power on, keep the brightness the user had.
+	for b in /sys/class/backlight/*; do
+		[ -w "$b/bl_power" ] && echo 0 > "$b/bl_power"
+	done
+
+	command -v xrandr >/dev/null || exit 0
+	# Every running X server: find its display and auth file, re-enable
+	# outputs that are connected but have no active mode, force DPMS on.
+	for pid in $(pidof Xorg X 2>/dev/null); do
+		args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+		disp=$(printf '%s\n' "$args" | grep -o ' :[0-9][0-9]*' | head -1 | tr -d ' ')
+		auth=$(printf '%s\n' "$args" | sed -n 's/.* -auth \([^ ]*\).*/\1/p')
+		[ -n "$disp" ] || disp=:0
+		if [ -z "$auth" ]; then
+			# rootless X: use the auth file of the X server's owner
+			u=$(stat -c %U "/proc/$pid")
+			auth=$(getent passwd "$u" | cut -d: -f6)/.Xauthority
+		fi
+		export DISPLAY="$disp" XAUTHORITY="$auth"
+		xrandr 2>/dev/null | awk '
+			/ connected/ && $0 !~ / [0-9]+x[0-9]+\+[0-9]+\+[0-9]+/ { print $1 }' |
+		while read -r out; do
+			xrandr --output "$out" --auto
+		done
+		command -v xset >/dev/null && xset dpms force on
+	done
+}
+
+restore >/dev/null 2>&1 &
+exit 0
