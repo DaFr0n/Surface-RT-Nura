@@ -65,6 +65,8 @@ jobs:
         run: scripts/fetch-patches.sh
 
       - name: Apply Surface RT changes to pmaports
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: scripts/apply.sh ~/pmaports
 
       - name: Set up pmbootstrap

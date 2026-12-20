@@ -16,14 +16,17 @@ ls "$REPO"/patches/*.patch >/dev/null 2>&1 || {
 #    (patches/local/), copied in and listed in source=, pkgrel bumped
 cp "$REPO"/patches/*.patch "$REPO"/patches/local/*.patch "$KDIR/"
 python3 - "$KDIR/APKBUILD" $( (cd "$REPO/patches" && ls ./*.patch; cd local && ls ./*.patch) | sed 's|^\./||' | sort) <<'EOF'
-import re, sys
+import os, re, sys
 path, names = sys.argv[1], sys.argv[2:]
 s = open(path).read()
 m = re.search(r'^source="(.*?)"', s, re.S | re.M)
 body = m.group(1)
 add = "".join(f"\t{n}\n" for n in names if n not in body)
 s = s[:m.start(1)] + body.rstrip("\n") + "\n" + add + s[m.end(1):]
-s = re.sub(r"^pkgrel=(\d+)", lambda r: f"pkgrel={int(r.group(1)) + 1}", s, count=1, flags=re.M)
+# Every build gets a higher pkgrel than the last (BUILD_NUMBER is the CI
+# run number), so `apk add` on an installed Surface always sees an upgrade.
+bump = int(os.environ.get("BUILD_NUMBER", "1"))
+s = re.sub(r"^pkgrel=(\d+)", lambda r: f"pkgrel={int(r.group(1)) + bump}", s, count=1, flags=re.M)
 open(path, "w").write(s)
 EOF
 
