@@ -145,6 +145,14 @@ relied on). That second fix costs speed.
 - **LP0 deep suspend** (libre-tegra #11), **keyboard in U-Boot**: kernel and
   U-Boot work.
 
+## Sending fixes upstream
+
+`upstream/` has the kernel patches prepared for the mailing lists (WM8962
+clock fix; mwifiex wake IRQ and scan fixes) and
+[UPSTREAM.md](upstream/UPSTREAM.md), a step-by-step guide: what to test
+first, the kernel's rules for AI-assisted patches, recipients, and how to
+send them with `git send-email`.
+
 ## Research helpers
 
 `inspect-windows-drivers` and `inspect-kernel` (Actions → Run workflow)

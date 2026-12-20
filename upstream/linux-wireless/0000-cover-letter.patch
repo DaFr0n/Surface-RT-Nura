@@ -1,0 +1,36 @@
+From 319b0fe531dc13b45f858a3bf8bbe3a7c5ecf3f5 Mon Sep 17 00:00:00 2001
+From: YOUR NAME <you@example.com>
+Date: Sun, 20 Dec 2026 18:48:34 +0000
+Subject: [PATCH 0/2] wifi: mwifiex: Fixes for SD8797 on the Microsoft Surface RT
+
+Two fixes for mwifiex found while bringing up the Microsoft Surface RT
+(Tegra30, Marvell SD8797 on SDIO) with a mainline-based kernel.
+
+Patch 1 makes the wake interrupt use the trigger type from the device
+tree instead of a hard-coded level-low. The Surface RT's wake line is
+active-high, so armed as level-low it fired as soon as it was enabled
+and every system suspend aborted.
+
+Patch 2 falls back to the legacy scan command when the firmware rejects
+SCAN_EXT. The Surface RT needs an older SD8797 firmware build (BT_UART,
+14.62.17.p215) because its Bluetooth core is on a UART, and that build
+has no extended scan.
+
+Both were investigated and written with the help of an AI coding
+assistant (Claude, model claude-opus-5-5, Anthropic); the changelogs say
+what it did. I reviewed both patches and tested them on a Surface RT.
+Testing: suspend to idle with mwifiex loaded, resume, reconnect; scanning
+and association with both the linux-firmware and the BT_UART firmware.
+
+YOUR NAME (2):
+  wifi: mwifiex: Use the wake IRQ trigger type from the device tree
+  wifi: mwifiex: Fall back to legacy scan if the firmware lacks SCAN_EXT
+
+ drivers/net/wireless/marvell/mwifiex/fw.h         |  1 +
+ drivers/net/wireless/marvell/mwifiex/main.c       | 15 ++++++++++++++-
+ .../net/wireless/marvell/mwifiex/sta_cmdresp.c    | 15 ++++++++++++++-
+ 3 files changed, 29 insertions(+), 2 deletions(-)
+
+-- 
+2.43.0
+
