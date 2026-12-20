@@ -1,0 +1,57 @@
+From: Surface-RT-Nura <noreply@github.com>
+Subject: [PATCH] ASoC: wm8962: don't switch off a SYSCLK that DAPM enabled
+
+wm8962_configure_bclk() provisionally enables SYSCLK to read back
+DSPCLK_DIV and disables it again when the bias level is not yet ON. It
+does not check whether SYSCLK was already on. When microphone detection
+is enabled, wm8962_mic_detect() force-enables the "SYSCLK" DAPM supply,
+so SYSCLK is on before the bias level reaches ON. hw_params() then
+clears SYSCLK_ENA behind DAPM's back; DAPM still considers the supply
+powered and never sets it again.
+
+The codec is left without SYSCLK: every stream start logs
+"DC servo timed out" and there is neither playback nor capture. Seen on
+the Microsoft Surface RT (tegra_wm8962 with mic detection); setting
+SYSCLK_ENA by hand during playback brings the sound back.
+
+Only toggle SYSCLK if it was off.
+
+---
+--- a/sound/soc/codecs/wm8962.c
++++ b/sound/soc/codecs/wm8962.c
+@@ -2472,6 +2472,7 @@
+ 	int clocking2 = 0;
+ 	int clocking4 = 0;
+ 	int aif2 = 0;
++	bool sysclk_toggle;
+ 
+ 	if (!wm8962->sysclk_rate) {
+ 		dev_dbg(component->dev, "No SYSCLK configured\n");
+@@ -2504,8 +2505,17 @@
+ 	/* DSPCLK_DIV can be only generated correctly after enabling SYSCLK.
+ 	 * So we here provisionally enable it and then disable it afterward
+ 	 * if current bias_level hasn't reached SND_SOC_BIAS_ON.
++	 *
++	 * SYSCLK may already be enabled by DAPM before the bias level
++	 * reaches ON, for example when microphone detection forces the
++	 * "SYSCLK" supply on. Only toggle it if it is off, otherwise the
++	 * clock is switched off behind DAPM's back and stays off: the DC
++	 * servo times out and there is no playback or capture.
+ 	 */
+-	if (snd_soc_dapm_get_bias_level(dapm) != SND_SOC_BIAS_ON)
++	sysclk_toggle = snd_soc_dapm_get_bias_level(dapm) != SND_SOC_BIAS_ON &&
++			!(snd_soc_component_read(component, WM8962_CLOCKING2) &
++			  WM8962_SYSCLK_ENA);
++	if (sysclk_toggle)
+ 		snd_soc_component_update_bits(component, WM8962_CLOCKING2,
+ 				WM8962_SYSCLK_ENA_MASK, WM8962_SYSCLK_ENA);
+ 
+@@ -2519,7 +2529,7 @@
+ 	usleep_range(500, 1000);
+ 	dspclk = snd_soc_component_read(component, WM8962_CLOCKING1);
+ 
+-	if (snd_soc_dapm_get_bias_level(dapm) != SND_SOC_BIAS_ON)
++	if (sysclk_toggle)
+ 		snd_soc_component_update_bits(component, WM8962_CLOCKING2,
+ 				WM8962_SYSCLK_ENA_MASK, 0);
+ 

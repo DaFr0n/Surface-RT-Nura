@@ -17,6 +17,8 @@ extra patches.
 | DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
 | `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth over SDIO driver. **Not the fix**: on the Surface RT, Bluetooth is on UART-C (see Bluetooth below) | this repo |
 | `surface-rt-tweaks`: `surface-rt-bt-firmware` + `surface-rt-bluetooth.service` | Bluetooth: extracts the BT_UART Wi-Fi firmware from Microsoft's driver on your device, then attaches the UART controller at boot | this repo; firmware © Marvell, not redistributed |
+| `0103-ASoC-wm8962-don-t-switch-off-a-SYSCLK-that-DAPM-enabled.patch` | Sound: the codec driver switched off the clock that mic detection keeps on, so nothing played or recorded ("DC servo timed out"). Confirmed on a device by setting the bit by hand | this repo; not sent upstream yet |
+| `surface-rt-tweaks`: ALSA UCM profile | speaker/headphones with jack switching, internal and headset mic in PulseAudio/PipeWire (there was no profile, so the desktop had no input device) | this repo |
 | `0102-wifi-mwifiex-fall-back-to-legacy-scan-without-SCAN_EXT.patch` | Wi-Fi keeps working with that older firmware | this repo, tested on a device; not sent upstream yet |
 | DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | this repo, `patches/local/` (see [Sources](#sources-and-credits)) |
 | `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | this repo; workaround from the [Nura wiki](https://wiki.nura.eco/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)) |
