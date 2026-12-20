@@ -19,15 +19,24 @@ that (`Documentation/process/coding-assistants.rst` and
 
 | Folder | Patch | Send to | Ready? |
 |---|---|---|---|
-| `linux-asoc/` | ASoC: wm8962: Don't switch off a SYSCLK that DAPM has enabled | sound / ASoC | after you confirm sound **and** mic work with the image that has patch 0103 |
+| `linux-asoc/` | ASoC: wm8962: Restore SYSCLK after runtime resume | sound / ASoC | after you confirm sound **and** mic work with the image that has patch 0105 (build of commit `d37e7aa` or later) |
 | `linux-wireless/` | 0/2 cover letter, 1/2 wake IRQ trigger type, 2/2 legacy scan fallback | wireless | 2/2 is tested. Send the series once 1/2 is confirmed: suspend works with Wi-Fi loaded |
 
 The changelogs already say "I reviewed it and tested it on a Surface RT".
 **Don't send a patch until that's true.** If a test fails, tell Claude and
 don't send that patch.
 
-All three fix ordinary functional bugs (no sound, suspend aborted, scans
-that return nothing). None crosses a user or permission boundary, so under
+**Don't send our 0103** (`wm8962_configure_bclk` SYSCLK toggle). The same
+change was already posted by Sebastian Krzyszkowiak (Purism, Librem 5) in
+January 2026 as "ASoC: wm8962: Don't disable SYSCLK if it's enabled via
+DAPM", and wasn't applied: the reviewer asked what keeps SYSCLK on before
+the bias level reaches ON. On the Surface RT the clock is lost in a
+different place (runtime resume), which is what our patch fixes, and its
+changelog answers that question (mic detection). So CC the people from
+that thread.
+
+All three fix ordinary functional bugs (no sound or mic, suspend aborted,
+scans that return nothing). None crosses a user or permission boundary, so under
 `Documentation/process/threat-model.rst` they're regular bugs, sent
 publicly. That's your call to confirm as the submitter.
 
@@ -64,7 +73,8 @@ publicly. That's your call to confirm as the submitter.
     git send-email --annotate -1 \
         --to=broonie@kernel.org --to=lgirdwood@gmail.com \
         --cc=linux-sound@vger.kernel.org --cc=patches@opensource.cirrus.com \
-        --cc=perex@perex.cz --cc=tiwai@suse.com --cc=linux-kernel@vger.kernel.org
+        --cc=perex@perex.cz --cc=tiwai@suse.com --cc=linux-kernel@vger.kernel.org \
+        --cc=ckeepax@opensource.cirrus.com --cc=sebastian.krzyszkowiak@puri.sm
 
 Check the recipients against what `get_maintainer.pl` prints at that time;
 maintainers change. `--annotate` opens the mail in an editor first, so you
