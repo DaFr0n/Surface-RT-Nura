@@ -1,0 +1,83 @@
+From 2834d50f47b0e7a839f7081df7bdfc3b56133df0 Mon Sep 17 00:00:00 2001
+From: YOUR NAME <you@example.com>
+Date: Sun, 20 Dec 2026 18:48:11 +0000
+Subject: [PATCH 1/2] wifi: mwifiex: Use the wake IRQ trigger type from the
+ device tree
+
+mwifiex_probe_of() requests the "wifi_wake" interrupt with a hard-coded
+IRQF_TRIGGER_LOW, overriding the trigger type that irq_of_parse_and_map()
+took from the device tree.
+
+On the Microsoft Surface RT (SD8797 on SDIO) the wake line is
+active-high: it idles low behind a pull-down, and both its device tree
+(interrupts = <165 IRQ_TYPE_LEVEL_HIGH>) and the board's ACPI tables
+(GpioInt Level, ActiveHigh, Wake) describe it that way. Armed as
+level-low by mwifiex_enable_wake() during suspend, the interrupt fires
+immediately, mwifiex_irq_wakeup_handler() calls pm_system_wakeup(), and
+every suspend attempt is aborted with -EBUSY ("Some devices failed to
+suspend, or early wake event detected"). The wifi_wake interrupt count
+goes up by one per attempt; with mwifiex_sdio unloaded the same device
+suspends and resumes fine.
+
+Use the trigger type from the device tree, and keep level-low when the
+device tree doesn't specify one, so boards that rely on the current
+behaviour are unaffected.
+
+The problem was investigated and the fix and this changelog were written
+with the help of an AI coding assistant (Claude, model claude-opus-5-5,
+Anthropic), during a session in which it proposed the register and
+debugfs dumps taken on the device, traced the cause to the hard-coded
+trigger in mwifiex_probe_of() and wrote the patch. I reviewed it and
+tested it on a Surface RT: suspend to idle now succeeds with mwifiex
+loaded, and Wi-Fi works after resume.
+
+Fixes: ce4f6f0c353b ("mwifiex: add platform specific wakeup interrupt support")
+---
+ drivers/net/wireless/marvell/mwifiex/main.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/marvell/mwifiex/main.c b/drivers/net/wireless/marvell/mwifiex/main.c
+index c8df3ed..1408860 100644
+--- a/drivers/net/wireless/marvell/mwifiex/main.c
++++ b/drivers/net/wireless/marvell/mwifiex/main.c
+@@ -5,6 +5,7 @@
+  * Copyright 2011-2020 NXP
+  */
+ 
++#include <linux/irq.h>
+ #include <linux/suspend.h>
+ #include <net/sock.h>
+ 
+@@ -1640,6 +1641,7 @@ static irqreturn_t mwifiex_irq_wakeup_handler(int irq, void *priv)
+ static void mwifiex_probe_of(struct mwifiex_adapter *adapter)
+ {
+ 	int ret;
++	u32 trigger;
+ 	struct device *dev = adapter->dev;
+ 
+ 	if (!dev->of_node)
+@@ -1652,9 +1654,20 @@ static void mwifiex_probe_of(struct mwifiex_adapter *adapter)
+ 		goto err_exit;
+ 	}
+ 
++	/*
++	 * Use the trigger type from the device tree: the wake line is
++	 * active-high on some boards (Microsoft Surface RT), and forcing
++	 * level-low there makes the interrupt fire as soon as it is armed,
++	 * which aborts every system suspend. Keep level-low as the default
++	 * when the device tree doesn't specify one.
++	 */
++	trigger = irq_get_trigger_type(adapter->irq_wakeup);
++	if (!trigger)
++		trigger = IRQF_TRIGGER_LOW;
++
+ 	ret = devm_request_irq(dev, adapter->irq_wakeup,
+ 			       mwifiex_irq_wakeup_handler,
+-			       IRQF_TRIGGER_LOW | IRQF_NO_AUTOEN,
++			       trigger | IRQF_NO_AUTOEN,
+ 			       "wifi_wake", adapter);
+ 	if (ret) {
+ 		dev_err(dev, "Failed to request irq_wakeup %d (%d)\n",
+-- 
+2.43.0
+
