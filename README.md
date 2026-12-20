@@ -23,7 +23,7 @@ extra patches.
 | DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | this repo, `patches/local/` (see [Sources](#sources-and-credits)) |
 | `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | this repo; workaround from the [Nura wiki](https://wiki.nura.eco/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)) |
 | `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | this repo |
-| `mesa-grate`: experimental 3D driver (**opt-in**, `grate-run`) | GPU acceleration for OpenGL ES 2 programs | [grate-driver/mesa](https://github.com/grate-driver/mesa/tree/22.2.4) + 2 fixes in this repo |
+| `mesa-grate`: grate 3D driver (**demo**, `grate-run`) | Tegra 3 GPU for untextured OpenGL ES 2 drawing only; no textures, so not usable for apps (see GPU below) | [grate-driver/mesa](https://github.com/grate-driver/mesa/tree/22.2.4) + 2 fixes in this repo |
 | `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | this repo |
 | `surface-rt-tweaks`: `surface-rt-install-emmc` | one command to move Nura from USB to the internal storage | this repo |
 
