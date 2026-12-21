@@ -1,0 +1,55 @@
+#!/bin/sh
+# surface-rt-boost: optional CPU boost to 1.5 / 1.6 GHz (default 1.4 GHz).
+#
+#   surface-rt-boost            status: speeds, temperatures, throttling
+#   sudo surface-rt-boost on    allow the boost speeds until the next reboot
+#   sudo surface-rt-boost off   back to 1.4 GHz
+#   surface-rt-boost watch      status every 2 seconds (Ctrl+C to stop)
+#
+# The boost speeds come from dts/surface-rt-boost.dtsi in the kernel:
+# 1.5 GHz at 1.200 V and 1.6 GHz at 1.237 V, for this chip's bin only.
+# Safety net: the CPU clock is halved by hardware at 85 C and the tablet
+# shuts down at 90 C. More speed means more heat and less battery life.
+set -eu
+
+CF=/sys/devices/system/cpu/cpufreq
+CPU=/sys/devices/system/cpu/cpu0/cpufreq
+
+mhz() { echo $(($1 / 1000)); }
+
+status() {
+	b=$(cat "$CF/boost" 2>/dev/null || echo "?")
+	echo "boost:       $([ "$b" = 1 ] && echo on || echo off)"
+	echo "max speed:   $(mhz "$(cat "$CPU/scaling_max_freq")") MHz (allowed $(mhz "$(cat "$CPU/cpuinfo_max_freq")") MHz)"
+	printf 'now:        '
+	for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do
+		printf ' %s' "$(mhz "$(cat "$c")")"
+	done
+	echo " MHz"
+	if [ -r "$CPU/scaling_boost_frequencies" ]; then
+		echo "boost steps: $(for f in $(cat "$CPU/scaling_boost_frequencies"); do printf '%s ' "$(mhz "$f")"; done)MHz"
+	fi
+	for z in /sys/class/thermal/thermal_zone*; do
+		printf 'temp %-15s %s C\n' "$(cat "$z/type"):" "$(($(cat "$z/temp") / 1000))"
+	done
+	for c in /sys/class/thermal/cooling_device*; do
+		[ "$(cat "$c/type")" = tegra-cpu-div2-throttle ] &&
+			echo "hw throttle: $([ "$(cat "$c/cur_state")" = 0 ] && echo no || echo 'YES (too hot, clock halved)')"
+	done
+	true
+}
+
+case ${1:-status} in
+status) status ;;
+watch) while :; do clear; status; sleep 2; done ;;
+on|off)
+	[ "$(id -u)" = 0 ] || { echo "run it with sudo" >&2; exit 1; }
+	[ -w "$CF/boost" ] || { echo "this kernel has no boost switch" >&2; exit 1; }
+	if [ "$1" = on ] && [ ! -r "$CPU/scaling_boost_frequencies" ]; then
+		echo "this kernel has no boost speeds (update with: sudo surface-rt-update)" >&2
+		exit 1
+	fi
+	if [ "$1" = on ]; then echo 1; else echo 0; fi > "$CF/boost"
+	status ;;
+*) echo "usage: surface-rt-boost [status|on|off|watch]" >&2; exit 2 ;;
+esac

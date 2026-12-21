@@ -14,8 +14,10 @@ ls "$REPO"/patches/*.patch >/dev/null 2>&1 || {
 
 # 1. Kernel patches: downloaded ones (patches/) then our own
 #    (patches/local/), copied in and listed in source=, pkgrel bumped
-cp "$REPO"/patches/*.patch "$REPO"/patches/local/*.patch "$KDIR/"
-python3 - "$KDIR/APKBUILD" $( (cd "$REPO/patches" && ls ./*.patch; cd local && ls ./*.patch) | sed 's|^\./||' | sort) <<'EOF'
+#    Device tree additions (dts/*.dtsi) are appended to the Surface RT
+#    board files in prepare(), which needs no patch context.
+cp "$REPO"/patches/*.patch "$REPO"/patches/local/*.patch "$REPO"/dts/*.dtsi "$KDIR/"
+python3 - "$KDIR/APKBUILD" $( (cd "$REPO/patches" && ls ./*.patch; cd local && ls ./*.patch; cd ../../dts && ls ./*.dtsi) | sed 's|^\./||' | sort) <<'EOF'
 import os, re, sys
 path, names = sys.argv[1], sys.argv[2:]
 s = open(path).read()
@@ -23,6 +25,20 @@ m = re.search(r'^source="(.*?)"', s, re.S | re.M)
 body = m.group(1)
 add = "".join(f"\t{n}\n" for n in names if n not in body)
 s = s[:m.start(1)] + body.rstrip("\n") + "\n" + add + s[m.end(1):]
+if any(n.endswith(".dtsi") for n in names) and "surface-rt-dtsi" not in s:
+    hook = """
+	# surface-rt-dtsi: append Surface-RT-Nura's dts/*.dtsi to the board files
+	for _f in "$srcdir"/surface-rt-*.dtsi; do
+		_n=0
+		for _d in arch/arm/boot/dts/nvidia/tegra30-microsoft-surface-rt*.dts; do
+			[ -e "$_d" ] || continue
+			cat "$_f" >> "$_d"; _n=$((_n + 1))
+		done
+		[ "$_n" -gt 0 ] || { echo "no Surface RT board file for $_f"; return 1; }
+	done
+"""
+    s, k = re.subn(r"(prepare\(\) \{\n\tdefault_prepare\n)", lambda r: r.group(1) + hook, s, count=1)
+    assert k == 1, "prepare() not found in the kernel APKBUILD"
 # Every build gets a higher pkgrel than the last (BUILD_NUMBER is the CI
 # run number), so `apk add` on an installed Surface always sees an upgrade.
 bump = int(os.environ.get("BUILD_NUMBER", "1"))

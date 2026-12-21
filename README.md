@@ -29,6 +29,7 @@ extra patches.
 | `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields; first login: no compositing, one workspace | this repo |
 | kernel config: debug checks off, MGLRU on | faster: Nura's config has `DEBUG_MUTEXES`, `DEBUG_VM`, `DEBUG_SG` on; MGLRU reclaims memory better on 2 GB. `DEBUG_INFO` off makes the kernel build faster (no runtime cost either way) | this repo, `config/` |
 | `surface-rt-tweaks`: zram + journal settings | `vm.page-cluster=0`, `vm.swappiness=100` for swap in compressed RAM; journal capped at 50 MB | this repo |
+| `dts/surface-rt-boost.dtsi` + `surface-rt-boost` | **optional** CPU boost to 1.5 / 1.6 GHz (default 1.4 GHz), off until you turn it on; see CPU boost below | this repo |
 | `surface-rt-tweaks`: `surface-rt-update` | `sudo surface-rt-update` installs the newest packages from this repo's latest release | this repo |
 | `surface-rt-tweaks`: `surface-rt-install-emmc` | one command to move Nura from USB to the internal storage | this repo |
 
@@ -131,6 +132,28 @@ How it works, and why the step is needed:
   115200 in ACPI is not used); PD1 doesn't matter.
   `surface-rt-bluetooth.service` runs `btattach` at boot when the firmware
   is installed and unblocks rfkill the first time.
+
+## CPU boost (optional, off by default)
+
+The Surface RT's Tegra 3 is a T30 (SKU 129, CPU speedo ID 2, CPU process
+3). Linux stops that bin at 1.4 GHz / 1.100 V. Process-3 silicon in the
+faster Tegra 3 bins runs 1.6 GHz at 1.237 V, and the CPU regulator allows
+up to 1.250 V, so `dts/surface-rt-boost.dtsi` adds two **turbo** steps for
+this chip only: 1.5 GHz at 1.200 V and 1.6 GHz at 1.237 V. Turbo steps are
+not used until boost is switched on, and a reboot switches it off again.
+
+    surface-rt-boost            # speeds, temperatures, throttling
+    sudo surface-rt-boost on    # allow 1.5 / 1.6 GHz until the next reboot
+    sudo surface-rt-boost off
+    surface-rt-boost watch      # live view while you test
+
+Safety net seen on the device: the hardware halves the CPU clock at 85 C
+(tsensor "hot" trip) and the tablet shuts down at 90 C. Software throttling
+on this board only slows the memory, so nothing reins in the CPU below
+85 C. This is overclocking: every chip differs, more speed means more heat
+and less battery, and instability shows as crashes or freezes under load.
+If that happens, `sudo surface-rt-boost off` or a reboot goes back to
+1.4 GHz. Gain: up to about 14 % in CPU-bound work.
 
 ## GPU (3D): demo only, not usable for apps
 
