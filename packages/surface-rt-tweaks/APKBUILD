@@ -1,5 +1,5 @@
 pkgname=surface-rt-tweaks
-pkgver=12
+pkgver=13
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
@@ -23,6 +23,7 @@ source="
 	Microsoft-Surface-RT-HiFi.conf
 	surface-rt-resume-display
 	surface-rt-update
+	surface-rt-boost
 	90-surface-rt-zram.conf
 	90-surface-rt-journald.conf
 	"
@@ -56,6 +57,7 @@ package() {
 		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/surface-rt-bluetooth.service
 
 	install -Dm755 "$srcdir"/surface-rt-update "$pkgdir"/usr/bin/surface-rt-update
+	install -Dm755 "$srcdir"/surface-rt-boost "$pkgdir"/usr/bin/surface-rt-boost
 
 	# lighter system: swap tuned for zram, a small journal
 	install -Dm644 "$srcdir"/90-surface-rt-zram.conf \
