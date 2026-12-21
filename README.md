@@ -143,8 +143,8 @@ this chip only: 1.5 GHz at 1.200 V and 1.6 GHz at 1.237 V. Turbo steps are
 not used until boost is switched on, and a reboot switches it off again.
 
     surface-rt-boost            # speeds, temperatures, throttling
-    sudo surface-rt-boost on 1500   # allow 1.5 GHz until the next reboot (on = up to 1.6 GHz)
-    # or from the desktop: Settings > CPU Boost (no terminal or password)
+    sudo surface-rt-boost on 1500   # 1.5 GHz, kept after reboot (plain "on" = 1.6 GHz until reboot)
+    # or click the speed label on the right of the panel (no terminal or password)
     sudo surface-rt-boost off
     surface-rt-boost watch      # live view while you test
 

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Panel label for xfce4-genmon-plugin: CPU top speed and hottest sensor.
+# Clicking the label opens the CPU Boost picker. Runs every few seconds,
+# so it only reads a handful of sysfs files.
+CPU=/sys/devices/system/cpu/cpu0/cpufreq
+max=$(($(cat "$CPU/scaling_max_freq") / 1000))
+temp=0
+for z in /sys/class/thermal/thermal_zone*/temp; do
+	t=$(($(cat "$z") / 1000)); [ "$t" -gt "$temp" ] && temp=$t
+done
+ghz="$((max / 1000)).$((max % 1000 / 100))"
+if [ "$max" -gt 1400 ]; then label="<b>$ghz GHz</b>"; mode="Boost on"; else label="$ghz GHz"; mode="Normal"; fi
+[ "$temp" -ge 80 ] && label="<span foreground='#e01b24'>$label ${temp}°</span>" || label="$label ${temp}°"
+now=
+for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do now="$now $(($(cat "$c") / 1000))"; done
+echo "<txt> $label </txt>"
+echo "<txtclick>surface-rt-boost-gui</txtclick>"
+echo "<tool>CPU: $mode, top speed $max MHz
+Cores now:$now MHz
+Hottest sensor: $temp °C
+Click to change the speed</tool>"
