@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore the saved CPU Boost speed (1.5 GHz only)
+ConditionPathExists=/var/lib/surface-rt-boost/mode
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/surface-rt-boost restore
+
+[Install]
+WantedBy=multi-user.target

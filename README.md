@@ -144,6 +144,7 @@ not used until boost is switched on, and a reboot switches it off again.
 
     surface-rt-boost            # speeds, temperatures, throttling
     sudo surface-rt-boost on 1500   # allow 1.5 GHz until the next reboot (on = up to 1.6 GHz)
+    # or from the desktop: Settings > CPU Boost (no terminal or password)
     sudo surface-rt-boost off
     surface-rt-boost watch      # live view while you test
 

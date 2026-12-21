@@ -1,0 +1,8 @@
+[Unit]
+Description=CPU Boost requests from the desktop
+
+[Path]
+PathModified=/run/surface-rt-boost/request
+
+[Install]
+WantedBy=paths.target

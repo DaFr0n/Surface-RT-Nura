@@ -1,0 +1,44 @@
+#!/bin/sh
+# CPU Boost: pick the CPU top speed from the desktop.
+# Writes the choice to /run/surface-rt-boost/request; surface-rt-boost.path
+# applies it as root (no password; only for users in the wheel group).
+REQ=/run/surface-rt-boost/request
+CPU=/sys/devices/system/cpu/cpu0/cpufreq
+T="CPU Boost"
+
+err() { zenity --error --title="$T" --width=360 --text="$1"; exit 1; }
+
+[ -r "$CPU/scaling_boost_frequencies" ] ||
+	err "This kernel has no boost speeds.\nUpdate the system first."
+[ -w "${REQ%/*}" ] ||
+	err "The boost switch isn't ready.\nRestart the tablet once after updating, then try again."
+
+max=$(($(cat "$CPU/scaling_max_freq") / 1000))
+if [ "$(cat /sys/devices/system/cpu/cpufreq/boost)" = 1 ] && [ "$max" -gt 1400 ]; then cur=$max; else cur=off; fi
+temp=0
+for z in /sys/class/thermal/thermal_zone*/temp; do
+	t=$(($(cat "$z") / 1000)); [ "$t" -gt "$temp" ] && temp=$t
+done
+pick() { [ "$cur" = "$1" ] && echo TRUE || echo FALSE; }
+
+choice=$(zenity --list --radiolist --title="$T" --width=480 --height=330 \
+	--text="Now: $([ "$cur" = off ] && echo 1400 || echo "$cur") MHz, hottest sensor ${temp} °C.\nFaster speeds use more battery and run warmer. The tablet slows itself down if it gets too hot." \
+	--column="" --column="mode" --column="Speed" --column="" --hide-column=2 --print-column=2 \
+	"$(pick off)"  off  "1.4 GHz" "Normal (default)" \
+	"$(pick 1500)" 1500 "1.5 GHz" "Boost: tested stable, kept after restart" \
+	"$(pick 1600)" 1600 "1.6 GHz" "Maximum: experimental, until restart only") || exit 0
+[ -n "$choice" ] || exit 0
+[ "$choice" = "$cur" ] && exit 0
+
+echo "$choice" > "$REQ" || err "Couldn't change the speed (are you an administrator?)."
+want=$([ "$choice" = off ] && echo 1400 || echo "$choice")
+i=0
+while [ $i -lt 20 ]; do
+	[ ! -e "$REQ" ] && [ $(($(cat "$CPU/scaling_max_freq") / 1000)) = "$want" ] && {
+		zenity --notification --text="CPU top speed: $want MHz" 2>/dev/null ||
+			zenity --info --title="$T" --text="CPU top speed: $want MHz"
+		exit 0
+	}
+	sleep 0.25; i=$((i + 1))
+done
+err "The speed didn't change. Try restarting the tablet."
