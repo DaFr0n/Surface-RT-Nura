@@ -19,11 +19,11 @@ that (`Documentation/process/coding-assistants.rst` and
 
 | Folder | Patch | Send to | Ready? |
 |---|---|---|---|
-| `linux-asoc/` | ASoC: wm8962: Restore SYSCLK after runtime resume | sound / ASoC | after you confirm sound **and** mic work with the image that has patch 0105 (build of commit `d37e7aa` or later) |
-| `linux-wireless/` | 0/2 cover letter, 1/2 wake IRQ trigger type, 2/2 legacy scan fallback | wireless | 2/2 is tested. Send the series once 1/2 is confirmed: suspend works with Wi-Fi loaded |
+| `linux-asoc/` | ASoC: wm8962: Restore SYSCLK after runtime resume | sound / ASoC | **tested**: speakers and internal mic work on the Surface RT with 0105 (kernel r22 and later) |
+| `linux-wireless/` | 0/2 cover letter, 1/2 wake IRQ trigger type, 2/2 legacy scan fallback | wireless | **tested**: suspend/resume with Wi-Fi loaded (1/2) and scanning with the BT_UART firmware (2/2) work on the Surface RT |
 
-The changelogs already say "I reviewed it and tested it on a Surface RT".
-**Don't send a patch until that's true.** If a test fails, tell Claude and
+The changelogs say "I reviewed it and tested it on a Surface RT". The tests
+are done (December 2026); the review part is yours: read each patch first. If a test fails, tell Claude and
 don't send that patch.
 
 **Don't send our 0103** (`wm8962_configure_bclk` SYSCLK toggle). The same
