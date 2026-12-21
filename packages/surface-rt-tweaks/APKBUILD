@@ -1,5 +1,5 @@
 pkgname=surface-rt-tweaks
-pkgver=11
+pkgver=12
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
