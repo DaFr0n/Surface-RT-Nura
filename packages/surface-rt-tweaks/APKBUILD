@@ -6,7 +6,7 @@ url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
+depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools zenity"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override
@@ -24,6 +24,12 @@ source="
 	surface-rt-resume-display
 	surface-rt-update
 	surface-rt-boost
+	surface-rt-boost-gui
+	surface-rt-boost.desktop
+	surface-rt-boost.path
+	surface-rt-boost.service
+	surface-rt-boost-restore.service
+	surface-rt-boost.tmpfiles
 	90-surface-rt-zram.conf
 	90-surface-rt-journald.conf
 	"
@@ -58,6 +64,22 @@ package() {
 
 	install -Dm755 "$srcdir"/surface-rt-update "$pkgdir"/usr/bin/surface-rt-update
 	install -Dm755 "$srcdir"/surface-rt-boost "$pkgdir"/usr/bin/surface-rt-boost
+
+	# CPU Boost desktop app: no password, applied by a root path unit
+	install -Dm755 "$srcdir"/surface-rt-boost-gui "$pkgdir"/usr/bin/surface-rt-boost-gui
+	install -Dm644 "$srcdir"/surface-rt-boost.desktop \
+		"$pkgdir"/usr/share/applications/surface-rt-boost.desktop
+	install -Dm644 "$srcdir"/surface-rt-boost.tmpfiles \
+		"$pkgdir"/usr/lib/tmpfiles.d/surface-rt-boost.conf
+	local _u
+	for _u in surface-rt-boost.path surface-rt-boost.service surface-rt-boost-restore.service; do
+		install -Dm644 "$srcdir"/$_u "$pkgdir"/usr/lib/systemd/system/$_u
+	done
+	install -d "$pkgdir"/usr/lib/systemd/system/paths.target.wants
+	ln -s ../surface-rt-boost.path \
+		"$pkgdir"/usr/lib/systemd/system/paths.target.wants/surface-rt-boost.path
+	ln -s ../surface-rt-boost-restore.service \
+		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/surface-rt-boost-restore.service
 
 	# lighter system: swap tuned for zram, a small journal
 	install -Dm644 "$srcdir"/90-surface-rt-zram.conf \

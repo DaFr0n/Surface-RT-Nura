@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CPU Boost
+Comment=Choose the CPU top speed: 1.4, 1.5 or 1.6 GHz
+Exec=surface-rt-boost-gui
+Icon=utilities-system-monitor
+Categories=Settings;System;HardwareSettings;
+Keywords=overclock;speed;cpu;performance;
+Terminal=false

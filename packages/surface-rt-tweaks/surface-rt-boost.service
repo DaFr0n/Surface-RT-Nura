@@ -1,0 +1,6 @@
+[Unit]
+Description=Apply a CPU Boost request
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/surface-rt-boost request
