@@ -35,3 +35,6 @@ jobs:
         run: |
           d=pmaports/device/testing/device-microsoft-surface-rt
           ls $d; grep -nE 'cmdline|kernel_cmdline|depends|subpackages' $d/deviceinfo $d/APKBUILD || true
+
+      - name: Kernel package recipe
+        run: cat pmaports/device/testing/linux-postmarketos-grate/APKBUILD
