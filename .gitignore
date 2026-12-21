@@ -1,0 +1,4 @@
+# output of surface-rt-diag when run in the repo
+surface-rt-diag-*.txt
+# downloaded by scripts/fetch-patches.sh
+/patches/*.patch
