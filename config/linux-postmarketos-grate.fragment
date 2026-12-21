@@ -1,11 +1,31 @@
 # Kernel config changes for linux-postmarketos-grate, applied by
-# scripts/apply.sh. One CONFIG_X=value per line; an existing setting for
-# the same symbol (including "# CONFIG_X is not set") is replaced.
+# scripts/apply.sh. One "CONFIG_X=value" or "# CONFIG_X is not set" per
+# line; an existing setting for the same symbol is replaced. The kernel
+# build re-resolves dependencies (syncconfig), so an option whose
+# dependencies aren't met is dropped instead of breaking the build.
 
-# Bluetooth: the Surface RT device tree already describes the SDIO
-# Bluetooth function of the Marvell 88W8797 (bluetooth@2,
-# "marvell,sd8897-bt" on sdmmc3), but the driver was not built.
-# btmrvl_sdio loads mrvl/sd8797_uapsta.bin, which linux-firmware-mrvl
-# (already a dependency of device-microsoft-surface-rt) provides.
-CONFIG_BT_MRVL=m
-CONFIG_BT_MRVL_SDIO=m
+# --- Debug checks that cost speed on every call ---------------------------
+# Nura's config has these on. They are for kernel developers: every mutex
+# takes the slow debug path, memory management and scatter-gather lists
+# run extra consistency checks. Off for a normal tablet.
+# CONFIG_DEBUG_MUTEXES is not set
+# CONFIG_DEBUG_VM is not set
+# CONFIG_DEBUG_SG is not set
+
+# --- Debug info: no runtime cost (modules are stripped at install), but it
+# makes the kernel build much slower and bigger.
+CONFIG_DEBUG_INFO_NONE=y
+# CONFIG_DEBUG_INFO_DWARF5 is not set
+# CONFIG_DEBUG_INFO_DWARF4 is not set
+# CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set
+# CONFIG_DEBUG_INFO is not set
+
+# --- Memory: multi-generational LRU ----------------------------------------
+# Better page reclaim under memory pressure (2 GB RAM + zram); it is what
+# ChromeOS uses on low-memory devices. Runtime switch:
+# /sys/kernel/mm/lru_gen/enabled
+CONFIG_LRU_GEN=y
+CONFIG_LRU_GEN_ENABLED=y
+
+# Note: Bluetooth on the Surface RT is on UART-C (hci_uart H4), not on SDIO,
+# so the btmrvl_sdio driver this file used to enable isn't needed.

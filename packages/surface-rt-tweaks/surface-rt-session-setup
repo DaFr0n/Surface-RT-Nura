@@ -1,6 +1,7 @@
 #!/bin/sh
 # Per-user XFCE fixes, run at every XFCE login (each step is idempotent):
 #  - open the application menu with the Windows key (Super_L), once
+#  - lighter desktop defaults (no compositing, one workspace), once
 #  - repair panel launcher icons that point at a file that no longer exists
 #    (the menu button still points at postmarketos-logo.svg after the
 #    rename to Nura, so it draws nothing)
@@ -16,6 +17,19 @@ if [ ! -e "$marker" ]; then
 	fi
 	xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/Super_L \
 		-n -t string -s "$cmd" && mkdir -p "$conf" && touch "$marker"
+fi
+
+# Lighter desktop defaults for this tablet, applied once per user so any
+# later change in Settings is kept:
+#  - no compositing: shadows and transparency are drawn by the CPU here
+#    (there is no GPU acceleration for the desktop), so windows move and
+#    scroll noticeably smoother without it
+#  - one workspace: a desktop pager is of little use on a 10" tablet
+marker="$conf/xfce-light-defaults-done"
+if [ ! -e "$marker" ]; then
+	xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s false &&
+	xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 1 &&
+	mkdir -p "$conf" && touch "$marker"
 fi
 
 # Pick a replacement: a Nura logo if one is installed, else the theme's icon.

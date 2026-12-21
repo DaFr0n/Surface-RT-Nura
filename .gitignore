@@ -2,3 +2,4 @@
 surface-rt-diag-*.txt
 # downloaded by scripts/fetch-patches.sh
 /patches/*.patch
+packages/surface-rt-tweaks/surface-rt-update

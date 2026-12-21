@@ -31,9 +31,13 @@ open(path, "w").write(s)
 EOF
 
 # 2. Kernel config fragment
-grep -E '^CONFIG_[A-Za-z0-9_]+=' "$REPO/config/linux-postmarketos-grate.fragment" |
+grep -E '^(CONFIG_[A-Za-z0-9_]+=.*|# CONFIG_[A-Za-z0-9_]+ is not set)$' \
+	"$REPO/config/linux-postmarketos-grate.fragment" |
 while IFS= read -r line; do
-	key=${line%%=*}
+	case $line in
+	"# "*) key=${line#"# "}; key=${key%% *} ;;
+	*) key=${line%%=*} ;;
+	esac
 	sed -i -e "/^$key=/d" -e "/^# $key is not set\$/d" "$KCONFIG"
 	echo "$line" >> "$KCONFIG"
 done
@@ -44,8 +48,14 @@ for pkg in "$REPO"/packages/*/; do
 	rm -rf "$PMAPORTS/main/$name"
 	cp -r "$pkg" "$PMAPORTS/main/$name"
 done
+# tools/surface-rt-update is also downloaded on its own (README), so it
+# lives there once and is copied into the package here.
+cp "$REPO/tools/surface-rt-update" "$PMAPORTS/main/surface-rt-tweaks/"
 
 echo "== kernel APKBUILD =="
 grep -nE '^(pkgrel|source)=|\.patch$' "$KDIR/APKBUILD"
 echo "== kernel config =="
-grep -nE 'CONFIG_BT_MRVL' "$KCONFIG"
+sed -n -E -e 's/^(CONFIG_[A-Za-z0-9_]+)=.*/\1/p' \
+	-e 's/^# (CONFIG_[A-Za-z0-9_]+) is not set$/\1/p' \
+	"$REPO/config/linux-postmarketos-grate.fragment" |
+while read -r key; do grep -E "^($key=|# $key is not set$)" "$KCONFIG" || true; done

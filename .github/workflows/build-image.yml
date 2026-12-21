@@ -76,7 +76,28 @@ jobs:
           pmbootstrap --aports ~/pmaports config ui "$UI"
           pmbootstrap --aports ~/pmaports config user user
           pmbootstrap --aports ~/pmaports config jobs "$(nproc)"
+          pmbootstrap --aports ~/pmaports config ccache_size 2G
           pmbootstrap --aports ~/pmaports config
+
+      # Keep the compiler cache between runs: every run starts on a fresh
+      # machine, so without this the kernel always compiles from scratch.
+      # The cache is archived as root so pmbootstrap's file owners survive.
+      # None of the cache steps can fail the build.
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ~/ccache.tar.zst
+          key: ccache-armv7-${{ github.run_id }}
+          restore-keys: ccache-armv7-
+
+      - name: Unpack compiler cache
+        continue-on-error: true
+        run: |
+          [ -f ~/ccache.tar.zst ] || { echo "no cache yet"; exit 0; }
+          W=$(pmbootstrap config work)
+          sudo tar -C "$W" --zstd -xpf ~/ccache.tar.zst
+          sudo du -sh "$W"/cache_ccache_* || true
 
       - name: Update checksums
         run: pmbootstrap --aports ~/pmaports checksum linux-postmarketos-grate $LOCAL_PKGS
@@ -85,6 +106,27 @@ jobs:
         run: |
           pmbootstrap --aports ~/pmaports -y build --arch armv7 \
             linux-postmarketos-grate $LOCAL_PKGS
+
+      - name: Pack compiler cache
+        if: always()
+        continue-on-error: true
+        run: |
+          W=$(pmbootstrap config work)
+          dirs=$(cd "$W" && ls -d cache_ccache_* 2>/dev/null || true)
+          [ -n "$dirs" ] || { echo "no ccache directories"; exit 0; }
+          command -v ccache >/dev/null || sudo apt-get install -y -qq ccache >/dev/null
+          for d in $dirs; do echo "### $d"; sudo ccache -d "$W/$d" -s || true; done
+          # shellcheck disable=SC2086
+          sudo tar -C "$W" --zstd -cpf ~/ccache.tar.zst $dirs
+          sudo chown "$(id -u)" ~/ccache.tar.zst; ls -lh ~/ccache.tar.zst
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/ccache.tar.zst
+          key: ccache-armv7-${{ github.run_id }}
 
       - name: Build image
         run: |
