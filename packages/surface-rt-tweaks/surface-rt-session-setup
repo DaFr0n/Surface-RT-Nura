@@ -2,6 +2,7 @@
 # Per-user XFCE fixes, run at every XFCE login (each step is idempotent):
 #  - open the application menu with the Windows key (Super_L), once
 #  - lighter desktop defaults (no compositing, one workspace), once
+#  - add the CPU Boost label to the right of the panel (before the clock), once
 #  - repair panel launcher icons that point at a file that no longer exists
 #    (the menu button still points at postmarketos-logo.svg after the
 #    rename to Nura, so it draws nothing)
@@ -32,6 +33,42 @@ if [ ! -e "$marker" ]; then
 	mkdir -p "$conf" && touch "$marker"
 fi
 
+# CPU Boost on the panel: a genmon label showing the CPU top speed and
+# temperature; clicking it opens the speed picker. Placed just before the
+# clock (the right side), or at the end if there is no clock. Added once,
+# so removing it from the panel keeps it removed.
+restart=0
+marker="$conf/xfce-boost-panel-done"
+genmon=$(ls /usr/lib/xfce4/panel/plugins/libgenmon.so /usr/lib/*/xfce4/panel/plugins/libgenmon.so 2>/dev/null | head -1)
+if [ ! -e "$marker" ] && [ -n "$genmon" ]; then
+	ids_of() { xfconf-query -c xfce4-panel -p "$1/plugin-ids" 2>/dev/null | grep -E '^[0-9]+$'; }
+	panel= clock=
+	for pp in $(xfconf-query -c xfce4-panel -l 2>/dev/null | sed -n 's|^\(/panels/panel-[0-9]*\)/plugin-ids$|\1|p'); do
+		[ -n "$panel" ] || panel=$pp
+		for i in $(ids_of "$pp"); do
+			[ "$(xfconf-query -c xfce4-panel -p /plugins/plugin-$i 2>/dev/null)" = clock ] && { panel=$pp; clock=$i; }
+		done
+		[ -n "$clock" ] && break
+	done
+	if [ -n "$panel" ]; then
+		new=$(($(xfconf-query -c xfce4-panel -l | sed -n 's|^/plugins/plugin-\([0-9]*\)$|\1|p' | sort -n | tail -1) + 1))
+		p=/plugins/plugin-$new
+		xfconf-query -c xfce4-panel -p $p -n -t string -s genmon
+		xfconf-query -c xfce4-panel -p $p/command -n -t string -s /usr/libexec/surface-rt-boost-panel
+		xfconf-query -c xfce4-panel -p $p/use-label -n -t bool -s false
+		xfconf-query -c xfce4-panel -p $p/update-period -n -t int -s 5000
+		set --
+		placed=0
+		for i in $(ids_of "$panel"); do
+			[ "$i" = "$clock" ] && { set -- "$@" -t int -s "$new"; placed=1; }
+			set -- "$@" -t int -s "$i"
+		done
+		[ "$placed" = 1 ] || set -- "$@" -t int -s "$new"
+		xfconf-query -c xfce4-panel -p "$panel/plugin-ids" -a "$@" &&
+			mkdir -p "$conf" && touch "$marker" && restart=1
+	fi
+fi
+
 # Pick a replacement: a Nura logo if one is installed, else the theme's icon.
 logo=start-here
 for f in /usr/share/pixmaps/nura-logo.svg /usr/share/pixmaps/nura*.svg /usr/share/pixmaps/nura*.png \
@@ -39,7 +76,7 @@ for f in /usr/share/pixmaps/nura-logo.svg /usr/share/pixmaps/nura*.svg /usr/shar
 	[ -e "$f" ] && { logo=$f; break; }
 done
 
-changed=0
+changed=$restart
 for p in $(xfconf-query -c xfce4-panel -l 2>/dev/null | grep '/button-icon$'); do
 	v=$(xfconf-query -c xfce4-panel -p "$p" 2>/dev/null) || continue
 	case $v in

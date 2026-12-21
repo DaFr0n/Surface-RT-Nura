@@ -6,7 +6,7 @@ url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools zenity"
+depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools zenity xfce4-genmon-plugin"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override
@@ -25,6 +25,7 @@ source="
 	surface-rt-update
 	surface-rt-boost
 	surface-rt-boost-gui
+	surface-rt-boost-panel
 	surface-rt-boost.desktop
 	surface-rt-boost.path
 	surface-rt-boost.service
@@ -67,6 +68,7 @@ package() {
 
 	# CPU Boost desktop app: no password, applied by a root path unit
 	install -Dm755 "$srcdir"/surface-rt-boost-gui "$pkgdir"/usr/bin/surface-rt-boost-gui
+	install -Dm755 "$srcdir"/surface-rt-boost-panel "$pkgdir"/usr/libexec/surface-rt-boost-panel
 	install -Dm644 "$srcdir"/surface-rt-boost.desktop \
 		"$pkgdir"/usr/share/applications/surface-rt-boost.desktop
 	install -Dm644 "$srcdir"/surface-rt-boost.tmpfiles \
