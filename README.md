@@ -15,7 +15,6 @@ extra patches.
 | DT `nvidia,suspend-mode = <1>` | LP1 suspend (~33 mA) instead of LP2 (~63 mA); U-Boot boots only | Jerome Berclaz, [PR #10](https://codeberg.org/libre-tegra/linux/pulls/10) ([commit](https://codeberg.org/libre-tegra/linux/commit/23bbd5f43e5661cde8f953b858e0c537389dd4df)) |
 | DT LDO3 + LDO1 always on | Type Cover dead after suspend or re-attach | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
 | DT panel from pll_d | panel ran at 61.8 Hz while reporting 60 Hz | Jerome Berclaz, [PR #12](https://codeberg.org/libre-tegra/linux/pulls/12) |
-| `CONFIG_BT_MRVL(_SDIO)=m` | Bluetooth over SDIO driver. **Not the fix**: on the Surface RT, Bluetooth is on UART-C (see Bluetooth below) | this repo |
 | `surface-rt-tweaks`: `surface-rt-bt-firmware` + `surface-rt-bluetooth.service` | Bluetooth: extracts the BT_UART Wi-Fi firmware from Microsoft's driver on your device, then attaches the UART controller at boot | this repo; firmware © Marvell, not redistributed |
 | `0105-ASoC-wm8962-restore-SYSCLK-after-runtime-resume.patch` | Sound: after the codec's first runtime suspend/resume its clock stayed off (resume cleared SYSCLK_ENA in the register cache), so nothing played or recorded and "DC servo timed out". Confirmed on a device: forcing the bit on brings the mic from silence to normal levels | this repo; not sent upstream yet |
 | `0103-ASoC-wm8962-don-t-switch-off-a-SYSCLK-that-DAPM-enabled.patch` | Sound: closes a second path that can clear SYSCLK (hw_params before bias ON). Found by reading the code; not shown to trigger on this device | this repo |
@@ -23,11 +22,14 @@ extra patches.
 | `0104-wifi-mwifiex-use-the-wake-IRQ-trigger-type-from-the-device-tree.patch` | Suspend: mwifiex forced its wake IRQ to level-low; on the Surface RT the line is active-high (DT and ACPI agree), so it fired when armed and aborted every suspend. Suspend works with mwifiex unloaded on a device | this repo; not sent upstream yet |
 | `surface-rt-tweaks`: `surface-rt-resume-display` | after resume the backlight stayed powered down and X left the panel off; this systemd-sleep hook switches both back on (confirmed by hand on a device) | this repo |
 | `0102-wifi-mwifiex-fall-back-to-legacy-scan-without-SCAN_EXT.patch` | Wi-Fi keeps working with that older firmware | this repo, tested on a device; not sent upstream yet |
-| DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R (**experimental**) | microphones: nothing was routed for capture | this repo, `patches/local/` (see [Sources](#sources-and-credits)) |
+| DT: digital mic on WM8962 GPIO3/5, headset mic on IN3R | microphones: nothing was routed for capture. Internal mic confirmed on a device (with 0105) | this repo, `patches/local/` (see [Sources](#sources-and-credits)) |
 | `surface-rt-tweaks`: Wi-Fi power save off | mwifiex drops out after screen blank | this repo; workaround from the [Nura wiki](https://wiki.nura.eco/wiki/Microsoft_Surface_RT_(microsoft-surface-rt)) |
-| `surface-rt-tweaks`: `surface-rt-mic` + udev rule | picks the internal mic at boot; `surface-rt-mic headset` for a headset | this repo |
+| `surface-rt-tweaks`: `surface-rt-mic` | manual mic switching (`internal`, `headset`, `status`); the UCM profile does this automatically | this repo |
 | `mesa-grate`: grate 3D driver (**demo**, `grate-run`) | Tegra 3 GPU for untextured OpenGL ES 2 drawing only; no textures, so not usable for apps (see GPU below) | [grate-driver/mesa](https://github.com/grate-driver/mesa/tree/22.2.4) + 2 fixes in this repo |
-| `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields | this repo |
+| `surface-rt-tweaks`: XFCE defaults | Windows key opens the app menu; Onboard pops up in text fields; first login: no compositing, one workspace | this repo |
+| kernel config: debug checks off, MGLRU on | faster: Nura's config has `DEBUG_MUTEXES`, `DEBUG_VM`, `DEBUG_SG` on; MGLRU reclaims memory better on 2 GB. `DEBUG_INFO` off makes the kernel build faster (no runtime cost either way) | this repo, `config/` |
+| `surface-rt-tweaks`: zram + journal settings | `vm.page-cluster=0`, `vm.swappiness=100` for swap in compressed RAM; journal capped at 50 MB | this repo |
+| `surface-rt-tweaks`: `surface-rt-update` | `sudo surface-rt-update` installs the newest packages from this repo's latest release | this repo |
 | `surface-rt-tweaks`: `surface-rt-install-emmc` | one command to move Nura from USB to the internal storage | this repo |
 
 ## Getting an image
@@ -83,19 +85,25 @@ GPU/EGL info) and changes nothing. Then, by hand:
 - Wi-Fi survives screen blank and suspend
 - Type Cover survives lid-close suspend and detach/re-attach
 
-## Microphones (experimental)
+## Sound and microphones (work)
 
-Windows' audio driver (`nvawave.inf`) registers the internal microphone as a
-*digital* microphone on the WM8962. The exact pins are not in any readable
-file, so the device tree uses the Wolfson reference wiring (DMICCLK on GPIO3,
-DMICDAT on GPIO5; headset mic on IN3R). To test:
+Tested on a device: speakers, internal digital microphone (peaks near full
+scale with a phone playing next to it), no "DC servo timed out". Three
+pieces were needed:
 
-    surface-rt-mic status
-    arecord -D plughw:0 -f S16_LE -r 48000 -c 2 -d 5 /tmp/mic.wav && aplay /tmp/mic.wav
-    surface-rt-mic headset    # with a headset plugged in, then record again
+- **0105**: the WM8962 lost its clock (SYSCLK) after its first runtime
+  suspend/resume, so nothing played or recorded.
+- **0101**: routes the digital mic (DMICCLK on GPIO3, DMICDAT on GPIO5,
+  as Windows' `nvawave.inf` and the Wolfson reference wiring suggest) and
+  the headset mic on IN3R.
+- **UCM profile** in `surface-rt-tweaks`: gives PulseAudio/PipeWire a
+  speaker, headphones (switched by the jack), the internal mic and the
+  headset mic. Without it the desktop showed no input device.
 
-If the internal mic is silent, `dmesg | grep -i wm8962` and the output of
-`surface-rt-mic status` tell us which pin guess to change.
+To check:
+
+    speaker-test -D pulse -c 2 -t wav -l 1
+    parecord --channels=2 --file-format=wav /tmp/mic.wav   # Ctrl+C, then: paplay /tmp/mic.wav
 
 ## Bluetooth (works, one setup step)
 

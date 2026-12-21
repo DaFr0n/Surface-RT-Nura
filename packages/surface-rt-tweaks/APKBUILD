@@ -1,5 +1,5 @@
 pkgname=surface-rt-tweaks
-pkgver=10
+pkgver=11
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
@@ -19,10 +19,12 @@ source="
 	surface-rt-bt-firmware
 	surface-rt-bluetooth
 	surface-rt-bluetooth.service
-	90-surface-rt-mic.rules
 	Microsoft-Surface-RT.conf
 	Microsoft-Surface-RT-HiFi.conf
 	surface-rt-resume-display
+	surface-rt-update
+	90-surface-rt-zram.conf
+	90-surface-rt-journald.conf
 	"
 
 package() {
@@ -52,8 +54,14 @@ package() {
 	install -d "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
 	ln -s ../surface-rt-bluetooth.service \
 		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/surface-rt-bluetooth.service
-	install -Dm644 "$srcdir"/90-surface-rt-mic.rules \
-		"$pkgdir"/usr/lib/udev/rules.d/90-surface-rt-mic.rules
+
+	install -Dm755 "$srcdir"/surface-rt-update "$pkgdir"/usr/bin/surface-rt-update
+
+	# lighter system: swap tuned for zram, a small journal
+	install -Dm644 "$srcdir"/90-surface-rt-zram.conf \
+		"$pkgdir"/usr/lib/sysctl.d/90-surface-rt-zram.conf
+	install -Dm644 "$srcdir"/90-surface-rt-journald.conf \
+		"$pkgdir"/usr/lib/systemd/journald.conf.d/90-surface-rt.conf
 
 	# brings the screen back after suspend (backlight + X output)
 	install -Dm755 "$srcdir"/surface-rt-resume-display \
