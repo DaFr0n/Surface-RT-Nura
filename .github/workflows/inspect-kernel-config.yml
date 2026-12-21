@@ -1,0 +1,37 @@
+name: Inspect kernel config (performance)
+
+# Research helper: prints the options of Nura's linux-postmarketos-grate
+# config that affect speed, memory use or power on a Tegra 3 tablet.
+# Results go to the job log only.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch pmaports
+        run: git clone -q --depth 1 https://gitlab.nura.eco/nura/pmaports.git
+
+      - name: Options that cost speed, memory or power
+        run: |
+          c=pmaports/device/testing/linux-postmarketos-grate/config-postmarketos-grate.armv7
+          echo "### debug checkers (any =y here slows everything down)"
+          grep -E '^CONFIG_(KASAN|KCSAN|KMSAN|UBSAN|LOCKDEP|PROVE_LOCKING|DEBUG_LOCK_ALLOC|DEBUG_SPINLOCK|DEBUG_MUTEXES|DEBUG_ATOMIC_SLEEP|DEBUG_OBJECTS|DEBUG_PAGEALLOC|DEBUG_VM|DEBUG_LIST|DEBUG_SG|DEBUG_KMEMLEAK|SLUB_DEBUG_ON|PAGE_POISONING|DEBUG_PREEMPT|SCHED_DEBUG|DEBUG_INFO|DEBUG_INFO_DWARF[A-Z0-9_]*|DEBUG_KERNEL|KFENCE|KCOV|GCOV_KERNEL|CFI|CFI_CLANG|INIT_ON_ALLOC_DEFAULT_ON|INIT_ON_FREE_DEFAULT_ON|HARDENED_USERCOPY|FORTIFY_SOURCE|STACKPROTECTOR_STRONG|VMAP_STACK|RANDOMIZE_KSTACK_OFFSET_DEFAULT)=' $c || true
+          echo "### tracing"
+          grep -E '^CONFIG_(FTRACE|FUNCTION_TRACER|FUNCTION_GRAPH_TRACER|DYNAMIC_FTRACE|STACK_TRACER|IRQSOFF_TRACER|PREEMPT_TRACER|SCHED_TRACER|KPROBES|UPROBES|BPF_SYSCALL|PROFILING|PERF_EVENTS)=' $c || true
+          echo "### scheduler, timer, preemption"
+          grep -E '^CONFIG_(PREEMPT|PREEMPT_VOLUNTARY|PREEMPT_NONE|PREEMPT_DYNAMIC|PREEMPT_RT|HZ|HZ_[0-9]+|NO_HZ_IDLE|NO_HZ_FULL|SCHED_AUTOGROUP|CPU_FREQ_DEFAULT_GOV_[A-Z]+|CPU_FREQ_GOV_SCHEDUTIL|ENERGY_MODEL|CPU_IDLE|ARM_TEGRA_CPUIDLE|ARM_CPUIDLE)=' $c || true
+          grep -E '^# CONFIG_(PREEMPT|NO_HZ_IDLE|CPU_IDLE|SCHED_AUTOGROUP)' $c || true
+          echo "### memory, swap, compression"
+          grep -E '^CONFIG_(ZRAM|ZRAM_DEF_COMP[A-Z0-9_]*|ZSMALLOC|ZSWAP|ZSWAP_DEFAULT_ON|CRYPTO_LZ4|CRYPTO_LZO|CRYPTO_ZSTD|TRANSPARENT_HUGEPAGE|KSM|LRU_GEN|LRU_GEN_ENABLED|HIGHMEM|VMSPLIT_[0-9G_]+|PSI|MEMCG|CMA|CMA_SIZE_MBYTES)=' $c || true
+          echo "### I/O"
+          grep -E '^CONFIG_(MQ_IOSCHED_DEADLINE|MQ_IOSCHED_KYBER|IOSCHED_BFQ|BLK_WBT|BLK_WBT_MQ|DEFAULT_IOSCHED)=' $c || true
+          echo "### size"
+          grep -c '=m$' $c | sed 's/^/modules: /'; grep -c '=y$' $c | sed 's/^/built-in: /'
+
+      - name: Device package (kernel command line, default services)
+        run: |
+          d=pmaports/device/testing/device-microsoft-surface-rt
+          ls $d; grep -nE 'cmdline|kernel_cmdline|depends|subpackages' $d/deviceinfo $d/APKBUILD || true
