@@ -124,7 +124,7 @@ jobs:
           dirs=$(cd "$W" && ls -d cache_ccache_* 2>/dev/null || true)
           [ -n "$dirs" ] || { echo "no ccache directories"; exit 0; }
           command -v ccache >/dev/null || sudo apt-get install -y -qq ccache >/dev/null
-          for d in $dirs; do echo "### $d"; sudo ccache -d "$W/$d" -s || true; done
+          for d in $dirs; do echo "### $d"; sudo ccache -d "$W/$d" -sv || true; done
           # shellcheck disable=SC2086
           sudo tar -C "$W" --zstd -cpf ~/ccache.tar.zst $dirs
           sudo chown "$(id -u)" ~/ccache.tar.zst; ls -lh ~/ccache.tar.zst
