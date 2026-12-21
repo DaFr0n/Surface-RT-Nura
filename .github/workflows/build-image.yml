@@ -97,6 +97,15 @@ jobs:
           [ -f ~/ccache.tar.zst ] || { echo "no cache yet"; exit 0; }
           W=$(pmbootstrap config work)
           sudo tar -C "$W" --zstd -xpf ~/ccache.tar.zst
+          # Each run installs the compiler fresh into a new chroot and unpacks
+          # the kernel sources fresh, so ccache's defaults (compiler checked by
+          # mtime, include files rejected when newer than the build) never hit.
+          # Compare the compiler by content and allow new file times instead.
+          for d in "$W"/cache_ccache_*; do
+            printf '%s\n' 'compiler_check = content' \
+              'sloppiness = include_file_ctime,include_file_mtime,time_macros' |
+              sudo tee "$d/ccache.conf" >/dev/null
+          done
           sudo du -sh "$W"/cache_ccache_* || true
 
       - name: Update checksums
