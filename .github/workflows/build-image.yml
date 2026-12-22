@@ -106,10 +106,13 @@ jobs:
           # (Nura is systemd-based: prefer its systemd-vNN.NN channel)
           ch=""
           if [ "${PMAPORTS_BRANCH:-main}" != main ]; then
-            ch=$(git -C ~/pmaports show origin/main:channels.cfg |
-              awk -v b="$PMAPORTS_BRANCH" '/^\[/{sec=substr($0,2,length($0)-2)}
-                $1=="branch_pmaports" && $3==b {print sec}' |
+            ch=$(git -C ~/pmaports show origin/main:channels.cfg 2>/dev/null |
+              awk -v b="$PMAPORTS_BRANCH" '/^\[/{sec=$0; gsub(/[][ \t]/,"",sec)}
+                { k=$0; sub(/=.*/,"",k); gsub(/[ \t]/,"",k); v=$0; sub(/^[^=]*=/,"",v); gsub(/[ \t]/,"",v) }
+                k=="branch_pmaports" && v==b {print sec}' |
               awk '/^systemd-/{print; f=1; exit} {first=first?first:$0} END{if(!f && first) print first}')
+            # pmbootstrap's own name for a Nura stable channel, if the list didn't say
+            [ -n "$ch" ] || ch="systemd-$PMAPORTS_BRANCH"
             echo "pmbootstrap channel: ${ch:-(not found, using the default)}"
           fi
           { printf '\n\n%s\n' "$ch"; yes ''; } | pmbootstrap --aports ~/pmaports init
