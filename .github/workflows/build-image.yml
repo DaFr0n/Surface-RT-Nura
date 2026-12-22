@@ -9,8 +9,8 @@ on:
         default: xfce4
         options: [xfce4, ha-panel, mate, i3wm, sxmo-de-dwm, console]
       pmaports_ref:
-        description: pmaports branch (main = edge, or e.g. v26.12)
-        default: main
+        description: "pmaports branch: auto (newest stable for ha-panel, edge otherwise), main (edge) or e.g. v26.12"
+        default: auto
       password:
         description: Initial password for user "user" (change it after first login)
         default: "147147"
@@ -41,7 +41,7 @@ jobs:
       # ha-panel: a dedicated Home Assistant panel (Surfact-RT-HomeAssistant)
       # on Nura's console base, with only what the panel needs
       PM_UI: ${{ inputs.ui == 'ha-panel' && 'console' || inputs.ui || 'xfce4' }}
-      PMAPORTS_REF: ${{ inputs.pmaports_ref || 'main' }}
+      PMAPORTS_REF: ${{ inputs.pmaports_ref || 'auto' }}
       PASSWORD: ${{ inputs.password || '147147' }}
       DEVICE: microsoft-surface-rt
       LOCAL_PKGS: ${{ inputs.ui == 'ha-panel' && 'surface-rt-tweaks surface-rt-panel' || 'surface-rt-tweaks mesa-grate' }}
@@ -64,7 +64,19 @@ jobs:
       - name: Get pmbootstrap and pmaports
         run: |
           git clone --depth 1 https://gitlab.nura.eco/nura/pmbootstrap.git ~/pmbootstrap
-          git clone --depth 1 -b "$PMAPORTS_REF" https://gitlab.nura.eco/nura/pmaports.git ~/pmaports
+          ref=$PMAPORTS_REF
+          if [ "$ref" = auto ]; then
+            if [ "$UI" = ha-panel ]; then
+              # a wall panel should be boring: the newest stable release branch
+              ref=$(git ls-remote --heads https://gitlab.nura.eco/nura/pmaports.git 'v[0-9]*.[0-9]*' |
+                sed 's|.*refs/heads/||' | sort -V | tail -1)
+              [ -n "$ref" ] || ref=main
+            else
+              ref=main
+            fi
+          fi
+          echo "pmaports branch: $ref"
+          git clone --depth 1 -b "$ref" https://gitlab.nura.eco/nura/pmaports.git ~/pmaports
           sudo ln -sf ~/pmbootstrap/pmbootstrap.py /usr/local/bin/pmbootstrap
           git -C ~/pmaports log -1 --format='pmaports %h %s'
 
