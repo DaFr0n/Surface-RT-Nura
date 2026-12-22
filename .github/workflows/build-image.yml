@@ -80,6 +80,7 @@ jobs:
           # pmbootstrap reads the list of channels from origin/main, even when
           # building from a stable branch
           [ "$ref" = main ] || git -C ~/pmaports fetch -q --depth 1 origin main:refs/remotes/origin/main
+          echo "PMAPORTS_BRANCH=$ref" >> "$GITHUB_ENV"
           sudo ln -sf ~/pmbootstrap/pmbootstrap.py /usr/local/bin/pmbootstrap
           git -C ~/pmaports log -1 --format='pmaports %h %s'
 
@@ -100,7 +101,18 @@ jobs:
 
       - name: Set up pmbootstrap
         run: |
-          yes '' | pmbootstrap --aports ~/pmaports init
+          # pmbootstrap init asks: work path, pmaports path, channel. On a stable
+          # branch, answer the channel with the one that uses that branch
+          # (Nura is systemd-based: prefer its systemd-vNN.NN channel)
+          ch=""
+          if [ "${PMAPORTS_BRANCH:-main}" != main ]; then
+            ch=$(git -C ~/pmaports show origin/main:channels.cfg |
+              awk -v b="$PMAPORTS_BRANCH" '/^\[/{sec=substr($0,2,length($0)-2)}
+                $1=="branch_pmaports" && $3==b {print sec}' |
+              awk '/^systemd-/{print; f=1; exit} {first=first?first:$0} END{if(!f && first) print first}')
+            echo "pmbootstrap channel: ${ch:-(not found, using the default)}"
+          fi
+          { printf '\n\n%s\n' "$ch"; yes ''; } | pmbootstrap --aports ~/pmaports init
           pmbootstrap --aports ~/pmaports config device "$DEVICE"
           pmbootstrap --aports ~/pmaports config ui "$PM_UI"
           pmbootstrap --aports ~/pmaports config user user
