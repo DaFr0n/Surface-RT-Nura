@@ -77,6 +77,9 @@ jobs:
           fi
           echo "pmaports branch: $ref"
           git clone --depth 1 -b "$ref" https://gitlab.nura.eco/nura/pmaports.git ~/pmaports
+          # pmbootstrap reads the list of channels from origin/main, even when
+          # building from a stable branch
+          [ "$ref" = main ] || git -C ~/pmaports fetch -q --depth 1 origin main:refs/remotes/origin/main
           sudo ln -sf ~/pmbootstrap/pmbootstrap.py /usr/local/bin/pmbootstrap
           git -C ~/pmaports log -1 --format='pmaports %h %s'
 
