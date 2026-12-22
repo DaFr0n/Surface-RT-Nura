@@ -1,12 +1,12 @@
 pkgname=surface-rt-tweaks
-pkgver=14
+pkgver=15
 pkgrel=0
 pkgdesc="Settings for the Microsoft Surface RT not yet in Nura"
 url="https://github.com/DaFr0n/Surface-RT-Nura"
 arch="noarch"
 license="MIT"
 options="!check"
-depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools zenity xfce4-genmon-plugin"
+depends="alsa-utils bluez xrandr xset unzip sfdisk wipefs partx blkid findmnt lsblk e2fsprogs dosfstools"
 source="
 	90-mwifiex-no-powersave.conf
 	90_surface-rt.gschema.override

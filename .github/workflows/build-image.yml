@@ -148,6 +148,9 @@ jobs:
           # GL test programs for the grate driver: only when asked for (manual
           # run, "Add GPU test programs"), as they add ~60 MB for daily use
           extra=""
+          # the CPU Boost label and picker on the XFCE panel (optional for
+          # surface-rt-tweaks, so a stripped panel install can drop XFCE)
+          [ "$UI" = xfce4 ] && extra=",zenity,xfce4-genmon-plugin"
           if [ "${{ inputs.gl_test_tools }}" = true ]; then
             pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk update -q || true
             for p in kmscube mesa-utils mesa-demos glmark2; do
