@@ -7,7 +7,7 @@ on:
         description: User interface
         type: choice
         default: xfce4
-        options: [xfce4, mate, i3wm, sxmo-de-dwm, console]
+        options: [xfce4, ha-panel, mate, i3wm, sxmo-de-dwm, console]
       pmaports_ref:
         description: pmaports branch (main = edge, or e.g. v26.12)
         default: main
@@ -38,10 +38,13 @@ jobs:
     timeout-minutes: 360
     env:
       UI: ${{ inputs.ui || 'xfce4' }}
+      # ha-panel: a dedicated Home Assistant panel (Surfact-RT-HomeAssistant)
+      # on Nura's console base, with only what the panel needs
+      PM_UI: ${{ inputs.ui == 'ha-panel' && 'console' || inputs.ui || 'xfce4' }}
       PMAPORTS_REF: ${{ inputs.pmaports_ref || 'main' }}
       PASSWORD: ${{ inputs.password || '147147' }}
       DEVICE: microsoft-surface-rt
-      LOCAL_PKGS: surface-rt-tweaks mesa-grate
+      LOCAL_PKGS: ${{ inputs.ui == 'ha-panel' && 'surface-rt-tweaks surface-rt-panel' || 'surface-rt-tweaks mesa-grate' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -68,6 +71,13 @@ jobs:
       - name: Fetch kernel patches
         run: scripts/fetch-patches.sh
 
+      - name: Get the Home Assistant panel package
+        if: env.UI == 'ha-panel'
+        run: |
+          git clone --depth 1 https://github.com/DaFr0n/Surfact-RT-HomeAssistant.git ~/ha-panel
+          cp -r ~/ha-panel/package packages/surface-rt-panel
+          git -C ~/ha-panel log -1 --format='panel %h %s'
+
       - name: Apply Surface RT changes to pmaports
         env:
           BUILD_NUMBER: ${{ github.run_number }}
@@ -77,7 +87,7 @@ jobs:
         run: |
           yes '' | pmbootstrap --aports ~/pmaports init
           pmbootstrap --aports ~/pmaports config device "$DEVICE"
-          pmbootstrap --aports ~/pmaports config ui "$UI"
+          pmbootstrap --aports ~/pmaports config ui "$PM_UI"
           pmbootstrap --aports ~/pmaports config user user
           pmbootstrap --aports ~/pmaports config jobs "$(nproc)"
           pmbootstrap --aports ~/pmaports config ccache_size 2G
@@ -151,6 +161,8 @@ jobs:
           # the CPU Boost label and picker on the XFCE panel (optional for
           # surface-rt-tweaks, so a stripped panel install can drop XFCE)
           [ "$UI" = xfce4 ] && extra=",zenity,xfce4-genmon-plugin"
+          # the panel's minimal system: Xorg, LightDM into the panel, network, Bluetooth
+          [ "$UI" = ha-panel ] && extra=",surface-rt-panel-image"
           if [ "${{ inputs.gl_test_tools }}" = true ]; then
             pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk update -q || true
             for p in kmscube mesa-utils mesa-demos glmark2; do
@@ -171,10 +183,13 @@ jobs:
           sudo cat ~/export/"$DEVICE".img | xz -T0 -6 > "out/$NAME.img.xz"
           cp patches/*.patch patches/local/*.patch out/ 2>/dev/null || true
           # packages to update an existing install with `apk add --allow-untrusted`
-          mkdir -p out/packages
-          for p in linux-postmarketos-grate $LOCAL_PKGS; do
-            sudo find ~/.local/var/pmbootstrap/packages -name "$p-[0-9]*.apk" -exec cp {} out/packages/ \;
-          done
+          # (not from panel images: those must not become the desktop's updates)
+          if [ "$UI" != ha-panel ]; then
+            mkdir -p out/packages
+            for p in linux-postmarketos-grate $LOCAL_PKGS; do
+              sudo find ~/.local/var/pmbootstrap/packages -name "$p-[0-9]*.apk" -exec cp {} out/packages/ \;
+            done
+          fi
           sudo chown -R "$(id -u)" out
           (cd out && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
           ls -lh out

@@ -55,6 +55,7 @@ jobs:
           path: art
 
       - name: List the artifact and collect the packages
+        id: collect
         run: |
           echo "### Contents of the image build's artifact"
           find art -type f -printf '%10s  %p\n' | sort -k2
@@ -62,15 +63,23 @@ jobs:
           find art -name '*.apk' -exec cp {} out/ \;
           echo "### Packages"
           ls -la out
-          [ -n "$(ls out)" ] || { echo "::error::No .apk files in that artifact"; exit 1; }
+          # panel images ship no update packages: their packages come from
+          # the panel's own repository, and the desktop's updates stay as they are
+          if ls art/*ha-panel* art/**/*ha-panel* >/dev/null 2>&1 || [ -z "$(ls out)" ]; then
+            echo "No update packages in this build (a panel image?): nothing to publish."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           (cd out && sha256sum *.apk > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
+        if: steps.collect.outputs.skip != '1'
         with:
           name: surface-rt-packages-${{ steps.pick.outputs.sha }}
           path: out/
 
       - name: Publish as the latest release
+        if: steps.collect.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.pick.outputs.sha }}
