@@ -14,6 +14,10 @@ on:
       password:
         description: Initial password for user "user" (change it after first login)
         default: "147147"
+      gl_test_tools:
+        description: Add GPU test programs (kmscube, glmark2, mesa demos) to the image
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -141,14 +145,17 @@ jobs:
 
       - name: Build image
         run: |
-          # GL test programs for the grate driver, if this channel has them
+          # GL test programs for the grate driver: only when asked for (manual
+          # run, "Add GPU test programs"), as they add ~60 MB for daily use
           extra=""
-          pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk update -q || true
-          for p in kmscube mesa-utils mesa-demos glmark2; do
-            if pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk search -qe "$p" | grep -qx "$p"; then
-              extra="$extra,$p"
-            fi
-          done
+          if [ "${{ inputs.gl_test_tools }}" = true ]; then
+            pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk update -q || true
+            for p in kmscube mesa-utils mesa-demos glmark2; do
+              if pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk search -qe "$p" | grep -qx "$p"; then
+                extra="$extra,$p"
+              fi
+            done
+          fi
           echo "test tools:${extra:- none}"
           pmbootstrap --aports ~/pmaports -y install \
             --password "$PASSWORD" --add "$(echo $LOCAL_PKGS | tr ' ' ',')$extra"
