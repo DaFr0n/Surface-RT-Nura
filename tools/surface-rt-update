@@ -29,8 +29,9 @@ command -v wget >/dev/null || die "wget is missing"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 installed_version() {
-	apk info -e "$1" >/dev/null 2>&1 &&
-		apk info "$1" 2>/dev/null | sed -n "1s/^$1-\([^ ]*\) .*/\1/p" || true
+	# `apk info -e -v` names the installed copy (plain `apk info` may list a
+	# repository's version first)
+	apk info -e -v "$1" 2>/dev/null | sed -n "s/^$1-\([^ ]*\)$/\1/p" | head -1
 }
 
 # fetch <repo> <subdir> <required: 1 for the Surface repo>: lists the release's
