@@ -30,7 +30,7 @@ extra patches.
 | kernel config: debug checks off, MGLRU on | faster: Nura's config has `DEBUG_MUTEXES`, `DEBUG_VM`, `DEBUG_SG` on; MGLRU reclaims memory better on 2 GB. `DEBUG_INFO` off makes the kernel build faster (no runtime cost either way) | this repo, `config/` |
 | `surface-rt-tweaks`: zram + journal settings | `vm.page-cluster=0`, `vm.swappiness=100` for swap in compressed RAM; journal capped at 50 MB | this repo |
 | `dts/surface-rt-boost.dtsi` + `surface-rt-boost` | **optional** CPU boost to 1.5 / 1.6 GHz (default 1.4 GHz), off until you turn it on; see CPU boost below | this repo |
-| `surface-rt-tweaks`: `surface-rt-update` | `sudo surface-rt-update` installs the newest packages from this repo's latest release | this repo |
+| `surface-rt-tweaks`: `surface-rt-update` | `sudo surface-rt-update` installs the newest packages: kernel and tweaks from this repo, and the Home Assistant panel (if installed) from Surfact-RT-HomeAssistant; optional packages such as mesa-grate only if already installed | this repo |
 | `surface-rt-tweaks`: `surface-rt-install-emmc` | one command to move Nura from USB to the internal storage | this repo |
 
 ## Getting an image
