@@ -1,18 +1,22 @@
 #!/bin/sh
-# surface-rt-update: install the newest Surface RT packages built by
-# github.com/DaFr0n/Surface-RT-Nura (kernel with all patches, mesa-grate,
-# surface-rt-tweaks), from the latest "packages-<commit>" release.
+# surface-rt-update: install the newest Surface RT packages:
+#   - github.com/DaFr0n/Surface-RT-Nura, latest "packages-<commit>" release:
+#     the kernel with all patches and surface-rt-tweaks (always), and
+#     mesa-grate (only if it is installed: a stripped panel doesn't need it)
+#   - github.com/DaFr0n/Surfact-RT-HomeAssistant, latest release: the Home
+#     Assistant panel, if it is installed
 #
 #   sudo surface-rt-update          download, verify, install, then reboot
 #   sudo surface-rt-update --check  only show installed vs. newest versions
 #
-# Every file is checked against the release's SHA256SUMS before anything is
+# Every file is checked against its release's SHA256SUMS before anything is
 # installed. Nura's own packages are left alone; run `sudo apk upgrade`
 # separately for those.
 set -eu
 
 REPO=${SURFACE_RT_REPO:-DaFr0n/Surface-RT-Nura}
-BASE=https://github.com/$REPO/releases/latest/download
+PANEL_REPO=${SURFACE_RT_PANEL_REPO:-DaFr0n/Surfact-RT-HomeAssistant}
+ALWAYS="linux-postmarketos-grate surface-rt-tweaks"   # installed even if missing
 CHECK=0
 [ "${1:-}" = --check ] && CHECK=1
 
@@ -24,25 +28,40 @@ command -v wget >/dev/null || die "wget is missing"
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-say "Looking up the newest packages from $REPO"
-wget -q -O "$tmp/SHA256SUMS" "$BASE/SHA256SUMS" ||
-	die "could not download $BASE/SHA256SUMS (is Wi-Fi up? is there a release yet?)"
-files=$(awk 'NF == 2 { print $2 }' "$tmp/SHA256SUMS")
-[ -n "$files" ] || die "SHA256SUMS lists no packages"
+installed_version() {
+	apk info -e "$1" >/dev/null 2>&1 &&
+		apk info "$1" 2>/dev/null | sed -n "1s/^$1-\([^ ]*\) .*/\1/p" || true
+}
+
+# fetch <repo> <subdir> <required: 1 for the Surface repo>: lists the release's
+# packages in $tmp/<subdir>/SHA256SUMS; prints the ones to install
+fetch() {
+	base=https://github.com/$1/releases/latest/download
+	mkdir -p "$tmp/$2"
+	if ! wget -q -O "$tmp/$2/SHA256SUMS" "$base/SHA256SUMS"; then
+		[ "$3" = 1 ] && die "could not download $base/SHA256SUMS (is Wi-Fi up? is there a release yet?)"
+		return 0  # the panel repo being unreachable doesn't stop Surface updates
+	fi
+	for f in $(awk 'NF == 2 { print $2 }' "$tmp/$2/SHA256SUMS"); do
+		nv=${f%.apk}
+		name=$(echo "$nv" | sed -E 's/-[0-9][^-]*-r[0-9]+$//')
+		cur=$(installed_version "$name")
+		case " $ALWAYS " in *" $name "*) ;; *) [ -n "$cur" ] || continue ;; esac
+		echo "$2 $f $name ${cur:-(not installed)} ${nv#"$name"-} $base"
+	done
+}
+
+say "Looking up the newest packages"
+{ fetch "$REPO" surface 1; fetch "$PANEL_REPO" panel 0; } > "$tmp/plan"
+[ -s "$tmp/plan" ] || die "no packages to install"
 
 echo
 printf '%-28s %-34s %s\n' PACKAGE INSTALLED NEWEST
 outdated=0
-for f in $files; do
-	# name-version-rN.apk -> name and version
-	nv=${f%.apk}
-	name=$(echo "$nv" | sed -E 's/-[0-9][^-]*-r[0-9]+$//')
-	new=${nv#"$name"-}
-	cur=$(apk info -e "$name" >/dev/null 2>&1 && apk info "$name" 2>/dev/null |
-		sed -n "1s/^$name-\([^ ]*\) .*/\1/p" || true)
-	printf '%-28s %-34s %s\n' "$name" "${cur:-(not installed)}" "$new"
+while read -r dir f name cur new base; do
+	printf '%-28s %-34s %s\n' "$name" "$cur" "$new"
 	[ "$cur" = "$new" ] || outdated=1
-done
+done < "$tmp/plan"
 echo
 [ "$CHECK" = 1 ] && exit 0
 if [ "$outdated" = 0 ] && [ "${FORCE:-0}" != 1 ]; then
@@ -51,11 +70,14 @@ if [ "$outdated" = 0 ] && [ "${FORCE:-0}" != 1 ]; then
 fi
 
 say "Downloading"
-for f in $files; do
-	wget -q -O "$tmp/$f" "$BASE/$f" || die "could not download $f"
-done
+while read -r dir f name cur new base; do
+	wget -q -O "$tmp/$dir/$f" "$base/$f" || die "could not download $f"
+done < "$tmp/plan"
 say "Verifying checksums"
-(cd "$tmp" && sha256sum -c SHA256SUMS) || die "checksum mismatch, nothing was installed"
+while read -r dir f name cur new base; do
+	(cd "$tmp/$dir" && grep " $f\$" SHA256SUMS | sha256sum -c -) ||
+		die "checksum mismatch for $f, nothing was installed"
+done < "$tmp/plan"
 
 # Files installed by hand during testing that a package now owns: apk
 # refuses to overwrite files that no package owns, so move them aside.
@@ -71,19 +93,17 @@ for p in /usr/share/alsa/ucm2/Tegra/wm8962/Microsoft-Surface-RT.conf \
 done
 
 say "Installing"
+pkgs=$(awk '{ print $1 "/" $2 }' "$tmp/plan")
 # shellcheck disable=SC2086
-(cd "$tmp" && apk add --allow-untrusted $files)
+(cd "$tmp" && apk add --allow-untrusted $pkgs)
 
 echo
 say "Installed:"
-for f in $files; do
-	nv=${f%.apk}; name=$(echo "$nv" | sed -E 's/-[0-9][^-]*-r[0-9]+$//')
+while read -r dir f name cur new base; do
 	apk info "$name" 2>/dev/null | head -1
-done
-if [ ! -f /lib/firmware/updates/mrvl/sd8797_uapsta.bin ]; then
-	echo
-	echo "Bluetooth needs the Wi-Fi firmware from the Windows driver once:"
-	echo "  sudo surface-rt-bt-firmware install"
+done < "$tmp/plan"
+if grep -q '^panel ' "$tmp/plan"; then
+	pkill -f /usr/bin/surface-rt-panel 2>/dev/null && say "Restarted the panel" || true
 fi
 echo
-echo "Reboot to use the new kernel:  sudo reboot"
+echo "Restart to use a new kernel:  sudo reboot"
