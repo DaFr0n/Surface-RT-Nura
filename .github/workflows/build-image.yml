@@ -120,7 +120,7 @@ jobs:
           pmbootstrap --aports ~/pmaports config ui "$PM_UI"
           # Nura is systemd-based, and the Surface packages ship systemd units:
           # say so, rather than rely on each channel's default
-          pmbootstrap --aports ~/pmaports config systemd always
+          pmbootstrap --aports ~/pmaports config service_manager systemd
           pmbootstrap --aports ~/pmaports config user user
           pmbootstrap --aports ~/pmaports config jobs "$(nproc)"
           pmbootstrap --aports ~/pmaports config ccache_size 2G
