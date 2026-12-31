@@ -7,9 +7,9 @@ on:
         description: User interface
         type: choice
         default: xfce4
-        options: [xfce4, ha-panel, mate, i3wm, sxmo-de-dwm, console]
+        options: [xfce4, mate, i3wm, sxmo-de-dwm, console]
       pmaports_ref:
-        description: "pmaports branch: auto (newest stable for ha-panel, edge otherwise), main (edge) or e.g. v26.12"
+        description: "pmaports branch: auto or main (edge), or e.g. v26.12"
         default: auto
       password:
         description: Initial password for user "user" (change it after first login)
@@ -38,13 +38,11 @@ jobs:
     timeout-minutes: 360
     env:
       UI: ${{ inputs.ui || 'xfce4' }}
-      # ha-panel: a dedicated Home Assistant panel (Surfact-RT-HomeAssistant)
-      # on Nura's console base, with only what the panel needs
-      PM_UI: ${{ inputs.ui == 'ha-panel' && 'console' || inputs.ui || 'xfce4' }}
       PMAPORTS_REF: ${{ inputs.pmaports_ref || 'auto' }}
       PASSWORD: ${{ inputs.password || '147147' }}
+      GL_TOOLS: ${{ inputs.gl_test_tools || false }}
       DEVICE: microsoft-surface-rt
-      LOCAL_PKGS: ${{ inputs.ui == 'ha-panel' && 'surface-rt-tweaks surface-rt-panel' || 'surface-rt-tweaks mesa-grate' }}
+      LOCAL_PKGS: surface-rt-tweaks mesa-grate
     steps:
       - uses: actions/checkout@v4
 
@@ -65,16 +63,7 @@ jobs:
         run: |
           git clone --depth 1 https://gitlab.nura.eco/nura/pmbootstrap.git ~/pmbootstrap
           ref=$PMAPORTS_REF
-          if [ "$ref" = auto ]; then
-            if [ "$UI" = ha-panel ]; then
-              # a wall panel should be boring: the newest stable release branch
-              ref=$(git ls-remote --heads https://gitlab.nura.eco/nura/pmaports.git 'v[0-9]*.[0-9]*' |
-                sed 's|.*refs/heads/||' | sort -V | tail -1)
-              [ -n "$ref" ] || ref=main
-            else
-              ref=main
-            fi
-          fi
+          [ "$ref" = auto ] && ref=main
           echo "pmaports branch: $ref"
           git clone --depth 1 -b "$ref" https://gitlab.nura.eco/nura/pmaports.git ~/pmaports
           # pmbootstrap reads the list of channels from origin/main, even when
@@ -86,13 +75,6 @@ jobs:
 
       - name: Fetch kernel patches
         run: scripts/fetch-patches.sh
-
-      - name: Get the Home Assistant panel package
-        if: env.UI == 'ha-panel'
-        run: |
-          git clone --depth 1 https://github.com/DaFr0n/Surfact-RT-HomeAssistant.git ~/ha-panel
-          cp -r ~/ha-panel/package packages/surface-rt-panel
-          git -C ~/ha-panel log -1 --format='panel %h %s'
 
       - name: Apply Surface RT changes to pmaports
         env:
@@ -117,7 +99,7 @@ jobs:
           fi
           { printf '\n\n%s\n' "$ch"; yes ''; } | pmbootstrap --aports ~/pmaports init
           pmbootstrap --aports ~/pmaports config device "$DEVICE"
-          pmbootstrap --aports ~/pmaports config ui "$PM_UI"
+          pmbootstrap --aports ~/pmaports config ui "$UI"
           # Nura is systemd-based, and the Surface packages ship systemd units:
           # say so, rather than rely on each channel's default
           pmbootstrap --aports ~/pmaports config service_manager systemd
@@ -194,8 +176,6 @@ jobs:
           # the CPU Boost label and picker on the XFCE panel (optional for
           # surface-rt-tweaks, so a stripped panel install can drop XFCE)
           [ "$UI" = xfce4 ] && extra=",zenity,xfce4-genmon-plugin"
-          # the panel's minimal system: Xorg, LightDM into the panel, network, Bluetooth
-          [ "$UI" = ha-panel ] && extra=",surface-rt-panel-image"
           if [ "${{ inputs.gl_test_tools }}" = true ]; then
             pmbootstrap --aports ~/pmaports chroot -b armv7 -- apk update -q || true
             for p in kmscube mesa-utils mesa-demos glmark2; do
@@ -210,8 +190,7 @@ jobs:
           pmbootstrap --aports ~/pmaports export ~/export
 
       # The boot partition is typed as an EFI system partition, which Windows
-      # refuses to open. People edit panel-setup.txt there, so make it an
-      # ordinary FAT partition. It stays marked as bootable, for U-Boot.
+      # refuses to open. Make it an ordinary FAT partition. It stays marked as bootable, for U-Boot.
       # surface-rt-install-emmc gives the internal storage the EFI type again.
       - name: Let Windows open the boot partition
         run: scripts/windows-readable-boot.sh "$HOME/export/$DEVICE.img"
@@ -223,14 +202,16 @@ jobs:
           sudo cat ~/export/"$DEVICE".img | xz -T0 -6 > "out/$NAME.img.xz"
           cp patches/*.patch patches/local/*.patch out/ 2>/dev/null || true
           # packages to update an existing install with `apk add --allow-untrusted`
-          # (not from panel images: those must not become the desktop's updates)
-          if [ "$UI" != ha-panel ]; then
-            mkdir -p out/packages
-            for p in linux-postmarketos-grate $LOCAL_PKGS; do
-              sudo find ~/.local/var/pmbootstrap/packages -name "$p-[0-9]*.apk" -exec cp {} out/packages/ \;
-            done
-          fi
+          mkdir -p out/packages
+          for p in linux-postmarketos-grate $LOCAL_PKGS; do
+            sudo find ~/.local/var/pmbootstrap/packages -name "$p-[0-9]*.apk" -exec cp {} out/packages/ \;
+          done
           sudo chown -R "$(id -u)" out
+          # Only a standard build of main becomes the public release: not one
+          # with another interface, branch, password or the GPU test programs
+          if [ "$GITHUB_REF $UI $PMAPORTS_REF $PASSWORD $GL_TOOLS" = "refs/heads/main xfce4 auto 147147 false" ]; then
+            touch out/PUBLISH
+          fi
           (cd out && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
           ls -lh out
 
