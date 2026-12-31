@@ -209,6 +209,13 @@ jobs:
             --password "$PASSWORD" --add "$(echo $LOCAL_PKGS | tr ' ' ',')$extra"
           pmbootstrap --aports ~/pmaports export ~/export
 
+      # The boot partition is typed as an EFI system partition, which Windows
+      # refuses to open. People edit panel-setup.txt there, so make it an
+      # ordinary FAT partition. It stays marked as bootable, for U-Boot.
+      # surface-rt-install-emmc gives the internal storage the EFI type again.
+      - name: Let Windows open the boot partition
+        run: scripts/windows-readable-boot.sh "$HOME/export/$DEVICE.img"
+
       - name: Compress image
         run: |
           mkdir -p out
