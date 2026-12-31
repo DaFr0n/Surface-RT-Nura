@@ -56,19 +56,29 @@ Notes:
 
 ## 3. Download the image
 
-1. Open **Actions → Build Surface RT image**, click the newest run with a
-   green check, and download the **nura-surface-rt-xfce4** artifact (you
-   need to be signed in to GitHub).
-2. Unzip it. You get `nura-surface-rt-<ui>-<date>.img.xz`, its `.sha256`
-   and the kernel patches that were used.
-3. Optional check that the download is intact:
+1. Open the [Releases page](https://github.com/DaFr0n/Surface-RT-Nura/releases)
+   and find the newest **Surface RT images** release. (The **Surface RT
+   packages** releases are updates for a tablet that already runs Nura, not
+   images.) Download the `.img.xz` for the interface you want, and its
+   `.sha256`.
+
+   No image release yet, or want a newer build? Sign in to GitHub, open
+   **Actions → Build Surface RT image**, click the newest run with a green
+   check, and download the **nura-surface-rt-xfce4** artifact. Unzip it to
+   get the same two files and the kernel patches that were used.
+2. Optional check that the download is intact:
    - Windows: `certutil -hashfile nura-surface-rt-xfce4-<date>.img.xz SHA256`
    - macOS / Linux: `shasum -a 256 nura-surface-rt-xfce4-<date>.img.xz`
 
    The result must match the `.sha256` file.
 
-Want another interface (mate, i3wm, sxmo-de-dwm, console) or the v26.12
-release instead of edge? Use *Run workflow* on the same page.
+Want another interface (ha-panel, mate, i3wm, sxmo-de-dwm, console) or the
+v26.12 release instead of edge, and it isn't on the Releases page? Build it
+yourself: **fork this repo** (GitHub only shows *Run workflow* to people who
+can write to a repo), open **Actions** in your fork, enable workflows, then
+choose **Build Surface RT image → Run workflow**. Don't enter a private
+password there, as anyone can read the build logs of a public fork. Change
+it with `passwd` after the first boot.
 
 ## 4. Write the image to the second USB drive
 
