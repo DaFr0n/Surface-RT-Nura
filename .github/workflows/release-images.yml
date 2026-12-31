@@ -1,0 +1,70 @@
+name: Release images
+
+# Publishes the images from one or more finished "Build Surface RT image" runs
+# as one GitHub release, so people can download them without an account.
+#
+# The release is NOT marked as the latest: surface-rt-update reads the latest
+# release for its packages, and would stop working if that were an image
+# release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release name, e.g. v1.0 (published as images-v1.0)"
+        required: true
+      run_ids:
+        description: "Image build run IDs, separated by spaces, one per interface"
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      RUN_IDS: ${{ inputs.run_ids }}
+    steps:
+      - name: Collect the images
+        run: |
+          mkdir -p out
+          for id in $RUN_IDS; do
+            case "$id" in *[!0-9]*) echo "::error::Not a run ID: $id"; exit 1 ;; esac
+            info=$(gh api "repos/$GH_REPO/actions/runs/$id" --jq '[.path, .conclusion, .head_sha] | join(" ")')
+            read -r path conclusion sha <<< "$info"
+            [ "$path" = .github/workflows/build-image.yml ] || { echo "::error::Run $id is not an image build"; exit 1; }
+            [ "$conclusion" = success ] || { echo "::error::Run $id did not succeed"; exit 1; }
+            # the tag goes on the first run's commit
+            [ -n "${first:-}" ] || { first=$sha; echo "TARGET=$sha" >> "$GITHUB_ENV"; }
+            gh run download "$id" -D "art/$id"
+            found=0
+            while IFS= read -r img; do
+              name=$(basename "$img")
+              [ ! -e "out/$name" ] || { echo "::error::Two runs contain $name"; exit 1; }
+              (cd "$(dirname "$img")" && sha256sum -c "$name.sha256")
+              mv "$img" "$img.sha256" out/
+              echo "- \`$name\` (commit ${sha:0:7})" >> list.md
+              found=1
+            done < <(find "art/$id" -name '*.img.xz')
+            [ "$found" = 1 ] || { echo "::error::No image in run $id"; exit 1; }
+            rm -rf "art/$id"
+          done
+          ls -lh out
+
+      - name: Publish
+        run: |
+          {
+            echo "Images for the Microsoft Surface RT. Follow [INSTALL.md](https://github.com/$GH_REPO/blob/$TARGET/INSTALL.md)."
+            echo
+            cat list.md
+            echo
+            echo "Unless a file says otherwise, log in as \`user\` with password \`147147\`, and change it straight away with \`passwd\`."
+          } > notes.md
+          gh release create "images-$VERSION" --target "$TARGET" \
+            --title "Surface RT images $VERSION" --notes-file notes.md \
+            --latest=false out/*
