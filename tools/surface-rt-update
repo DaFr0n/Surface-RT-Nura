@@ -1,6 +1,6 @@
 #!/bin/sh
 # surface-rt-update: install the newest Surface RT packages:
-#   - github.com/DaFr0n/Surface-RT-Nura, latest "packages-<commit>" release:
+#   - github.com/DaFr0n/Surface-RT-Nura, latest release:
 #     the kernel with all patches and surface-rt-tweaks (always), and
 #     mesa-grate (only if it is installed: a stripped panel doesn't need it)
 #   - github.com/DaFr0n/Surfact-RT-HomeAssistant, latest release: the Home

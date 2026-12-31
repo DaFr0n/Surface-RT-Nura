@@ -56,25 +56,18 @@ Notes:
 
 ## 3. Download the image
 
-1. Open the [Releases page](https://github.com/DaFr0n/Surface-RT-Nura/releases)
-   and find the newest **Surface RT images** release. (The **Surface RT
-   packages** releases are updates for a tablet that already runs Nura, not
-   images.) Download the `.img.xz` for the interface you want, and its
-   `.sha256`.
-
-   No image release yet, or want a newer build? Sign in to GitHub, open
-   **Actions → Build Surface RT image**, click the newest run with a green
-   check, and download the **nura-surface-rt-xfce4** artifact. Unzip it to
-   get the same two files and the kernel patches that were used.
+1. Download the [image](https://github.com/DaFr0n/Surface-RT-Nura/releases/latest/download/nura-surface-rt-xfce4.img.xz)
+   and its [checksum](https://github.com/DaFr0n/Surface-RT-Nura/releases/latest/download/nura-surface-rt-xfce4.img.xz.sha256)
+   from the [latest release](https://github.com/DaFr0n/Surface-RT-Nura/releases/latest).
+   (The `.apk` files there are updates for a tablet that already runs it.)
 2. Optional check that the download is intact:
-   - Windows: `certutil -hashfile nura-surface-rt-xfce4-<date>.img.xz SHA256`
-   - macOS / Linux: `shasum -a 256 nura-surface-rt-xfce4-<date>.img.xz`
+   - Windows: `certutil -hashfile nura-surface-rt-xfce4.img.xz SHA256`
+   - macOS / Linux: `shasum -a 256 nura-surface-rt-xfce4.img.xz`
 
    The result must match the `.sha256` file.
 
 Want another interface (mate, i3wm, sxmo-de-dwm, console) or the
-v26.12 release instead of edge, and it isn't on the Releases page? Build it
-yourself: **fork this repo** (GitHub only shows *Run workflow* to people who
+v26.12 release instead of edge? Build it yourself: **fork this repo** (GitHub only shows *Run workflow* to people who
 can write to a repo), open **Actions** in your fork, enable workflows, then
 choose **Build Surface RT image → Run workflow**. Don't enter a private
 password there, as anyone can read the build logs of a public fork. Change
@@ -93,7 +86,7 @@ drive, click **Cancel**.
 **Linux/macOS terminal:** find the drive with `lsblk` (or `diskutil list`),
 then
 
-    xz -dc nura-surface-rt-xfce4-<date>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+    xz -dc nura-surface-rt-xfce4.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
 
 with `/dev/sdX` the whole USB drive, not a partition.
 

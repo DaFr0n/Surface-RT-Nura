@@ -1,13 +1,15 @@
 # Nura for the Microsoft Surface RT, with fixes
 
-## ⬇ [Download the image (v1.0, XFCE desktop)](https://github.com/DaFr0n/Surface-RT-Nura/releases/download/images-v1.0/nura-surface-rt-xfce4-20261231.img.xz)
+## ⬇ [Download the image (XFCE desktop)](https://github.com/DaFr0n/Surface-RT-Nura/releases/latest/download/nura-surface-rt-xfce4.img.xz)
 
 **New here?** Download it, then follow [INSTALL.md](INSTALL.md).
-([Checksum](https://github.com/DaFr0n/Surface-RT-Nura/releases/download/images-v1.0/nura-surface-rt-xfce4-20261231.img.xz.sha256) ·
-[release notes](https://github.com/DaFr0n/Surface-RT-Nura/releases/tag/images-v1.0))
+([Checksum](https://github.com/DaFr0n/Surface-RT-Nura/releases/latest/download/nura-surface-rt-xfce4.img.xz.sha256) ·
+[latest release](https://github.com/DaFr0n/Surface-RT-Nura/releases/latest))
 
-**Already running it?** Update with `sudo surface-rt-update`. The **packages**
-release that GitHub marks "Latest" is for that updater, not for new installs.
+**Already running it?** Update with `sudo surface-rt-update`.
+
+**Want a Home Assistant wall panel?** Its image is in
+[Surfact-RT-HomeAssistant](https://github.com/DaFr0n/Surfact-RT-HomeAssistant).
 
 ---
 
@@ -59,7 +61,8 @@ Change it with `passwd` after the first login.
 
 ## Updating an installed Surface
 
-Every successful build publishes its packages as the latest GitHub release.
+Every successful standard build publishes the image and its packages together
+as the latest GitHub release.
 On the Surface:
 
     wget -qO /tmp/surface-rt-update https://raw.githubusercontent.com/DaFr0n/Surface-RT-Nura/main/tools/surface-rt-update

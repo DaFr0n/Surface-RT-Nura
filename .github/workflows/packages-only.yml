@@ -1,15 +1,15 @@
-name: Publish packages (from an image build)
+name: Publish release (from an image build)
 
-# Takes the artifact of a finished "Build Surface RT image" run, lists what
-# it contains, and uploads just the .apk packages as a small artifact, so
-# an installed Surface can be updated without downloading the whole image:
-#   sudo apk add --allow-untrusted *.apk
-# Leave run_id empty for the newest successful image build.
-#
-# It also publishes them as a GitHub release "packages-<commit>", marked as
-# the latest, with a SHA256SUMS list, so a Surface can update itself with
+# Takes the artifact of a finished "Build Surface RT image" run and publishes
+# it as the latest GitHub release: the XFCE image for new installs, and the
+# .apk packages with a SHA256SUMS list, so an installed Surface can run
 #   sudo surface-rt-update
-# (no GitHub login needed). Runs by itself after every successful build.
+# (no GitHub login needed). Keep both in one release: the updater reads its
+# packages from whichever release is the latest.
+#
+# Runs by itself after every successful standard build of main. Builds with
+# other settings (interface, branch, password...) are never published.
+# Leave run_id empty for the newest successful image build.
 
 on:
   workflow_run:
@@ -38,7 +38,7 @@ jobs:
           RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
         run: |
           if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-image.yml/runs?status=success&per_page=1" \
+            RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-image.yml/runs?status=success&branch=main&per_page=1" \
               --jq '.workflow_runs[0].id')
           fi
           full=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.head_sha')
@@ -54,29 +54,26 @@ jobs:
           github-token: ${{ github.token }}
           path: art
 
-      - name: List the artifact and collect the packages
+      - name: Collect the image and the packages
         id: collect
         run: |
           echo "### Contents of the image build's artifact"
           find art -type f -printf '%10s  %p\n' | sort -k2
-          mkdir -p out
-          find art -name '*.apk' -exec cp {} out/ \;
-          echo "### Packages"
-          ls -la out
-          # panel images ship no update packages: their packages come from
-          # the panel's own repository, and the desktop's updates stay as they are
-          if ls art/*ha-panel* art/**/*ha-panel* >/dev/null 2>&1 || [ -z "$(ls out)" ]; then
-            echo "No update packages in this build (a panel image?): nothing to publish."
+          if [ -z "$(find art -name PUBLISH)" ]; then
+            echo "Not a standard build of main: nothing to publish."
             echo "skip=1" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          (cd out && sha256sum *.apk > SHA256SUMS)
-
-      - uses: actions/upload-artifact@v4
-        if: steps.collect.outputs.skip != '1'
-        with:
-          name: surface-rt-packages-${{ steps.pick.outputs.sha }}
-          path: out/
+          mkdir -p out
+          find art -name '*.apk' -exec cp {} out/ \;
+          # SHA256SUMS lists only the packages: surface-rt-update installs from it
+          (cd out && sha256sum *.apk > SHA256SUMS && cat SHA256SUMS)
+          img=$(find art -name 'nura-surface-rt-xfce4-*.img.xz')
+          (cd "$(dirname "$img")" && sha256sum -c "$(basename "$img").sha256")
+          # a name without the date, so links to the latest image keep working
+          mv "$img" out/nura-surface-rt-xfce4.img.xz
+          (cd out && sha256sum nura-surface-rt-xfce4.img.xz > nura-surface-rt-xfce4.img.xz.sha256)
+          ls -la out
 
       - name: Publish as the latest release
         if: steps.collect.outputs.skip != '1'
@@ -86,13 +83,14 @@ jobs:
           FULL: ${{ steps.pick.outputs.full }}
           RUN_ID: ${{ steps.pick.outputs.run_id }}
         run: |
-          tag="packages-$SHA"
-          notes="Packages from image build run $RUN_ID (commit $SHA).
-
-          On a Surface running Nura: \`sudo surface-rt-update\`
-          (or see tools/surface-rt-update in the repo).
-
-          $(cat out/SHA256SUMS)"
+          tag="build-$SHA"
+          {
+            echo "**New install:** download \`nura-surface-rt-xfce4.img.xz\`, then follow [INSTALL.md](https://github.com/$GITHUB_REPOSITORY/blob/main/INSTALL.md)."
+            echo
+            echo "**Already running it:** \`sudo surface-rt-update\`"
+            echo
+            echo "From image build run $RUN_ID (commit $SHA)."
+          } > notes.md
           gh release delete "$tag" -R "$GITHUB_REPOSITORY" -y --cleanup-tag 2>/dev/null || true
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$FULL" \
-            --title "Surface RT packages $SHA" --notes "$notes" --latest out/*
+            --title "Surface RT build $SHA" --notes-file notes.md --latest out/*
