@@ -1,5 +1,16 @@
 # Nura for the Microsoft Surface RT, with fixes
 
+## ⬇ [Download the image (v1.0, XFCE desktop)](https://github.com/DaFr0n/Surface-RT-Nura/releases/download/images-v1.0/nura-surface-rt-xfce4-20261231.img.xz)
+
+**New here?** Download it, then follow [INSTALL.md](INSTALL.md).
+([Checksum](https://github.com/DaFr0n/Surface-RT-Nura/releases/download/images-v1.0/nura-surface-rt-xfce4-20261231.img.xz.sha256) ·
+[release notes](https://github.com/DaFr0n/Surface-RT-Nura/releases/tag/images-v1.0))
+
+**Already running it?** Update with `sudo surface-rt-update`. The **packages**
+release that GitHub marks "Latest" is for that updater, not for new installs.
+
+---
+
 GitHub Actions builds a flashable Nura image for the Surface RT
 (`microsoft-surface-rt`) with fixes that aren't in the official images yet.
 The official v26.12 images build libre-tegra `stable` at eab1ff1 with no
@@ -35,8 +46,11 @@ extra patches.
 
 ## Getting an image
 
-Actions → **Build Surface RT image** → *Run workflow* (pick the UI; edge is
-the default). It also runs on every push that changes the build. The kernel
+The ready-made image is linked at the top of this page. To build another
+interface or a newer version, fork this repo (GitHub only shows *Run workflow*
+to people who can write to a repo), then in your fork: Actions →
+**Build Surface RT image** → *Run workflow* (pick the UI; edge is the
+default). It also runs on every push that changes the build. The kernel
 build takes about an hour. The artifact holds `nura-surface-rt-<ui>-<date>.img.xz`,
 its sha256 and the patches used.
 
