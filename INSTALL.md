@@ -131,8 +131,7 @@ The README lists the full checklist and what each feature needs.
 
 This **erases Windows RT and everything on the eMMC** for good (unless you
 made a recovery image in step 1). Do it only once Nura works well from USB.
-It has not been tested on a device yet; if it fails to boot, the USB drive
-still works and you can retry.
+If it fails to boot, the USB drive still works and you can retry.
 
 While booted from the USB drive, run:
 
