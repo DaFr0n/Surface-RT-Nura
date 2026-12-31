@@ -100,6 +100,14 @@ while IFS= read -r line; do
 	*) echo "$line" ;;
 	esac
 done | sfdisk -q --wipe always --wipe-partitions always "$TARGET"
+# The USB image's boot partition is typed as ordinary FAT so that Windows can
+# open it. On internal storage the firmware looks for an EFI system partition.
+if [ "$boot_fs" = vfat ]; then
+	case $(sfdisk -d "$TARGET" | sed -n 's/^label: //p') in
+	gpt) sfdisk -q --part-type "$TARGET" "$boot_num" C12A7328-F81F-11D2-BA4B-00A0C93EC93B ;;
+	dos) sfdisk -q --part-type "$TARGET" "$boot_num" ef ;;
+	esac
+fi
 partx -u "$TARGET" 2>/dev/null || true
 command -v udevadm >/dev/null && udevadm settle 2>/dev/null || true
 sleep 2
