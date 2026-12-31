@@ -40,6 +40,7 @@ jobs:
       UI: ${{ inputs.ui || 'xfce4' }}
       PMAPORTS_REF: ${{ inputs.pmaports_ref || 'auto' }}
       PASSWORD: ${{ inputs.password || '147147' }}
+      GL_TOOLS: ${{ inputs.gl_test_tools || false }}
       DEVICE: microsoft-surface-rt
       LOCAL_PKGS: surface-rt-tweaks mesa-grate
     steps:
@@ -206,6 +207,11 @@ jobs:
             sudo find ~/.local/var/pmbootstrap/packages -name "$p-[0-9]*.apk" -exec cp {} out/packages/ \;
           done
           sudo chown -R "$(id -u)" out
+          # Only a standard build of main becomes the public release: not one
+          # with another interface, branch, password or the GPU test programs
+          if [ "$GITHUB_REF $UI $PMAPORTS_REF $PASSWORD $GL_TOOLS" = "refs/heads/main xfce4 auto 147147 false" ]; then
+            touch out/PUBLISH
+          fi
           (cd out && sha256sum "$NAME.img.xz" > "$NAME.img.xz.sha256")
           ls -lh out
 
