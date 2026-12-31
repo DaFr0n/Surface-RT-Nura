@@ -289,3 +289,8 @@ is relicensed.
 - Linux WM8962 codec driver and Tegra ASoC machine driver (control and
   widget names): [torvalds/linux](https://github.com/torvalds/linux) and
   libre-tegra.
+
+## AI assistance
+
+This project is by [DaFr0n](https://github.com/DaFr0n). Claude, an AI assistant
+made by Anthropic, was used to help write its code and documentation.

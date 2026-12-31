@@ -72,13 +72,16 @@ Notes:
 
    The result must match the `.sha256` file.
 
-Want another interface (ha-panel, mate, i3wm, sxmo-de-dwm, console) or the
+Want another interface (mate, i3wm, sxmo-de-dwm, console) or the
 v26.12 release instead of edge, and it isn't on the Releases page? Build it
 yourself: **fork this repo** (GitHub only shows *Run workflow* to people who
 can write to a repo), open **Actions** in your fork, enable workflows, then
 choose **Build Surface RT image → Run workflow**. Don't enter a private
 password there, as anyone can read the build logs of a public fork. Change
 it with `passwd` after the first boot.
+
+Setting up a Home Assistant wall panel? Its image comes from its own repo:
+[Surfact-RT-HomeAssistant](https://github.com/DaFr0n/Surfact-RT-HomeAssistant#fresh-install-the-panel-image).
 
 ## 4. Write the image to the second USB drive
 
